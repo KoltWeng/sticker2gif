@@ -1,5 +1,16 @@
-import sys, os, re, requests, subprocess, shutil, time, gzip, io, json
+import gzip
+import io
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
 import warnings
+
+import requests
+
 warnings.filterwarnings("ignore")
 
 from runtime_paths import chromium_executable_path, ensure_output_root, ffmpeg_cmd, lottie_script_path, playwright_browsers_path
@@ -48,21 +59,6 @@ def download_file(file_id, save_dir):
                 time.sleep(2)
             else:
                 raise e
-
-
-def ffmpeg_frames_to_gif(frames_pattern, gif_path, fps=30):
-    palette = gif_path.replace(".gif", "_palette.png")
-    subprocess.run([
-        ffmpeg_cmd(), "-y", "-i", frames_pattern,
-        "-vf", f"fps={fps},scale=512:-1:flags=lanczos,palettegen=stats_mode=diff",
-        palette
-    ], capture_output=True)
-    subprocess.run([
-        ffmpeg_cmd(), "-y", "-i", frames_pattern, "-i", palette,
-        "-lavfi", f"fps={fps},scale=512:-1:flags=lanczos [x]; [x][1:v] paletteuse=dither=bayer",
-        "-loop", "0", gif_path
-    ], capture_output=True)
-    os.remove(palette)
 
 
 def webm_to_gif(webm_path, gif_path):

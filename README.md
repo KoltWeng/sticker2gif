@@ -56,17 +56,16 @@ sticker2gif/
 
 - macOS 11 或更高版本，或 Windows 10/11 / macOS 11 or later, or Windows 10/11
 - Python 3.12+ / Python 3.12+
-- ffmpeg
-- Homebrew（推荐）/ Homebrew (recommended)
+- Homebrew（macOS 推荐）/ Homebrew (recommended on macOS)
 
 ### Python 依赖 / Python packages
 
 ```bash
 pip3 install -r requirements.txt
-playwright install chromium
+playwright install chromium --only-shell
 ```
 
-说明：`tkinter` 通常随 Python 自带；Telegram 的 `.tgs` 渲染依赖 `playwright` 和 Chromium；`imageio-ffmpeg` 用于携带可移植的 ffmpeg。打包时会额外下载 Lottie Web 脚本。/ Note: `tkinter` usually ships with Python; Telegram `.tgs` rendering depends on `playwright` and Chromium; `imageio-ffmpeg` provides a portable ffmpeg binary. Packaging also downloads the Lottie Web script.
+说明：`tkinter` 通常随 Python 自带；Telegram 的 `.tgs` 渲染依赖 `playwright` 和 Chromium；`imageio-ffmpeg` 会提供可移植的 ffmpeg。打包时会额外下载 Lottie Web 脚本。/ Note: `tkinter` usually ships with Python; Telegram `.tgs` rendering depends on `playwright` and Chromium; `imageio-ffmpeg` provides a portable ffmpeg binary. Packaging also downloads the Lottie Web script.
 
 ### Telegram 代理 / Telegram proxy
 
@@ -93,17 +92,19 @@ Telegram API 在部分网络环境下需要本地代理。GUI 里默认端口是
 
 ## 源码运行 / Run from Source
 
-### 1. 安装系统依赖 / Install system dependencies
+### 1. 安装 Python / Install Python
+
+macOS 可使用 Homebrew 安装 Python；Windows 可使用 python.org 安装包。 / On macOS, install Python with Homebrew; on Windows, use the installer from python.org.
 
 ```bash
-brew install python ffmpeg
+brew install python
 ```
 
 ### 2. 安装 Python 依赖 / Install Python packages
 
 ```bash
 pip3 install -r requirements.txt
-playwright install chromium
+playwright install chromium --only-shell
 ```
 
 ### 3. 配置 Telegram Token / Configure the Telegram token
@@ -152,7 +153,7 @@ scripts\build_windows.bat
 release\Sticker2GIF-Windows.zip
 ```
 
-说明：Windows 构建脚本会下载 ffmpeg 到 `vendor/ffmpeg.exe`；两个平台的构建都会把 ffmpeg 打进发布包。 / Note: the Windows build script downloads ffmpeg to `vendor/ffmpeg.exe`; both platform builds bundle ffmpeg into the release package.
+说明：构建脚本只下载 Chromium headless shell 和 Lottie Web 脚本；ffmpeg 由 `imageio-ffmpeg` 随 Python 依赖一起打包。 / Note: the build scripts download only the Chromium headless shell and Lottie Web script; ffmpeg is bundled through the `imageio-ffmpeg` Python package.
 
 ### 自动发布 / Automated Releases
 

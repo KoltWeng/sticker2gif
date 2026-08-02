@@ -4,17 +4,9 @@ from pathlib import Path
 import sys
 
 from PyInstaller.utils.hooks import collect_data_files
-from imageio_ffmpeg import get_ffmpeg_exe
 
 
 project_dir = Path.cwd()
-ffmpeg_name = "ffmpeg.exe" if sys.platform.startswith("win") else "ffmpeg"
-ffmpeg_binary = Path(project_dir / "vendor" / ffmpeg_name)
-if not ffmpeg_binary.exists():
-    ffmpeg_binary = Path(get_ffmpeg_exe())
-
-binaries = []
-binaries.append((str(ffmpeg_binary), "."))
 
 datas = collect_data_files("customtkinter")
 browser_dir = project_dir / "vendor" / "ms-playwright"
@@ -29,7 +21,7 @@ if lottie_script.exists():
 a = Analysis(
     ["app.py"],
     pathex=[str(project_dir)],
-    binaries=binaries,
+    binaries=[],
     datas=datas,
     hiddenimports=["PIL._tkinter_finder"],
     hookspath=[],

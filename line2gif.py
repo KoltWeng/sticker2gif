@@ -1,6 +1,13 @@
 import warnings
 warnings.filterwarnings('ignore')
-import os, re, zipfile, shutil, subprocess, requests, time, json
+import os
+import re
+import shutil
+import subprocess
+import time
+import zipfile
+
+import requests
 
 from runtime_paths import ensure_output_root, ffmpeg_cmd
 
@@ -40,7 +47,6 @@ def download_zip(pack_id, zip_type, save_dir):
 
 
 def apng_to_gif(apng_path, gif_path):
-    import subprocess, os, shutil
     from PIL import Image
 
     # 第一步：用 Pillow 读所有帧和 duration
