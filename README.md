@@ -45,7 +45,6 @@ sticker2gif/
 ├── requirements.txt        # Python 依赖 / Python dependencies
 ├── sticker2gif.spec        # PyInstaller 打包配置 / PyInstaller config
 ├── scripts/                # 构建脚本 / Build scripts
-├── 启动.command             # macOS 双击启动脚本 / macOS launcher
 └── output/                 # 输出目录 / Output directory
 ```
 
@@ -115,17 +114,13 @@ Telegram 转换需要 Bot Token。GUI 用户可以在“高级设置”里填写
 export TELEGRAM_BOT_TOKEN="你的 Telegram Bot Token"
 ```
 
-### 4. 准备启动脚本 / Prepare the launcher
-
-仓库里已经提供了 `启动.command`，它会自动切换到脚本所在目录： / The repository already includes `启动.command`; it automatically changes to its own directory:
+### 4. 启动 GUI / Launch the GUI
 
 ```bash
-#!/bin/bash
-cd "$(dirname "$0")"
 python3 app.py
 ```
 
-也可以直接运行 `python3 app.py`。 / You can also run `python3 app.py` directly.
+源码模式下直接运行 `python3 app.py`。发布版本建议使用 GitHub Releases 里的 `.app` / `.exe`。 / Run `python3 app.py` directly in source mode. For regular use, prefer the packaged `.app` / `.exe` from GitHub Releases.
 
 ---
 
@@ -174,7 +169,7 @@ git push origin v1.0.0
 
 ### 图形界面 / GUI
 
-1. 双击 `Sticker2GIF.app` / `Sticker2GIF.exe`，或源码模式下双击 `启动.command` / Double-click `Sticker2GIF.app` / `Sticker2GIF.exe`, or double-click `启动.command` in source mode
+1. 双击 `Sticker2GIF.app` / `Sticker2GIF.exe`，或源码模式下运行 `python3 app.py` / Double-click `Sticker2GIF.app` / `Sticker2GIF.exe`, or run `python3 app.py` in source mode
 2. 粘贴 Telegram 或 LINE 表情包链接 / Paste a Telegram or LINE sticker-pack URL
 3. 需要 Telegram 时填写代理端口 / Fill in the proxy port if you are using Telegram
 4. 使用 Telegram 时在“高级设置”中填写 Bot Token / Enter the Bot Token under “高级设置” when using Telegram

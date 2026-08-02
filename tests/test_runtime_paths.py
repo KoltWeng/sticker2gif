@@ -28,8 +28,10 @@ class RuntimePathsTest(unittest.TestCase):
     def test_open_folder_uses_startfile_on_windows(self):
         with mock.patch.object(runtime_paths.sys, "platform", "win32"):
             with mock.patch.object(runtime_paths.os, "startfile", create=True) as startfile:
-                runtime_paths.open_folder("C:/tmp/example")
-                startfile.assert_called_once_with("C:/tmp/example")
+                with tempfile.TemporaryDirectory() as tmp:
+                    target = Path(tmp) / "example"
+                    runtime_paths.open_folder(target)
+                    startfile.assert_called_once_with(str(target))
 
     def test_ffmpeg_cmd_prefers_bundled_binary_when_frozen(self):
         with tempfile.TemporaryDirectory() as tmp:
