@@ -34,10 +34,19 @@ This is a local macOS and Windows tool with both a GUI and CLI workflow. After y
 
 ---
 
+## 支持作者 / Support
+
+如果这个项目帮到了你，欢迎用微信支付赞赏支持后续维护。 / If this project helps you, you can support future maintenance via WeChat Pay.
+
+<img src="assets/wechat-pay.jpg" alt="WeChat Pay QR Code" width="280">
+
+---
+
 ## 项目结构 / Project Structure
 
 ```text
 sticker2gif/
+├── assets/                 # README 图片资源 / README image assets
 ├── app.py                  # 图形界面 / GUI app
 ├── sticker2gif.py          # Telegram 转换逻辑 / Telegram converter
 ├── line2gif.py             # LINE 转换逻辑 / LINE converter
