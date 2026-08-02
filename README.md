@@ -42,6 +42,14 @@ This is a local macOS and Windows tool with both a GUI and CLI workflow. After y
 
 ---
 
+## 微信公众号 / WeChat Official Account
+
+作者也运营了一个动态表情包分享公众号：**翁叔表情包**。欢迎微信扫码关注，获取更多动态表情包资源。 / The author also runs a WeChat official account for animated sticker sharing: **翁叔表情包**. Scan the QR code with WeChat to follow it.
+
+<img src="assets/wechat-official-account.jpg" alt="翁叔表情包 WeChat Official Account QR Code" width="280">
+
+---
+
 ## 项目结构 / Project Structure
 
 ```text
