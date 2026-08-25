@@ -26,9 +26,10 @@ This is a local macOS and Windows tool with both a GUI and CLI workflow. After y
 - 自动识别 Telegram 和 LINE 链接 / Auto-detects Telegram and LINE URLs
 - 支持 GUI 和命令行 / Supports GUI and command-line usage
 - Telegram 支持代理端口配置 / Telegram proxy port support
-- Telegram Bot Token 可在 GUI 中填写 / Telegram Bot Token can be entered in the GUI
+- Telegram Bot Token 可在 GUI 中填写，填一次即自动记住 / Telegram Bot Token can be entered in the GUI and is remembered
 - 转换日志实时显示 / Live conversion log
 - 一键打开输出文件夹 / One-click open output folder
+- 可在 GUI 中选择输出目录，且会记住上次选择 / Choose an output directory in the GUI; the app remembers it
 - 结果按表情包分目录保存 / Results are saved in per-pack folders
 - 支持打包为 macOS `.app` 和 Windows `.exe` / Can be packaged as macOS `.app` and Windows `.exe`
 
@@ -190,10 +191,11 @@ git push origin v1.0.0
 1. 双击 `Sticker2GIF.app` / `Sticker2GIF.exe`，或源码模式下运行 `python3 app.py` / Double-click `Sticker2GIF.app` / `Sticker2GIF.exe`, or run `python3 app.py` in source mode
 2. 粘贴 Telegram 或 LINE 表情包链接 / Paste a Telegram or LINE sticker-pack URL
 3. 需要 Telegram 时填写代理端口 / Fill in the proxy port if you are using Telegram
-4. 使用 Telegram 时在“高级设置”中填写 Bot Token / Enter the Bot Token under “高级设置” when using Telegram
-5. 点击“开始转换” / Click “开始转换”
-6. 等待日志完成 / Wait for the log to finish
-7. 点击“打开输出文件夹”查看结果 / Click “打开输出文件夹” to view the result
+4. 使用 Telegram 时在“高级设置”中填写 Bot Token，只需填一次，之后会自动恢复；清空输入框即可删除 / Enter the Bot Token under “高级设置” when using Telegram — only once, it is restored automatically afterwards; clear the field to delete it
+5. 如需更改保存位置，点击“选择…”并选取输出目录；App 会记住上次选择 / To change where files are saved, click “选择…” and choose an output directory; the app remembers it
+6. 点击“开始转换” / Click “开始转换”
+7. 等待日志完成 / Wait for the log to finish
+8. 点击“打开输出文件夹”查看结果 / Click “打开输出文件夹” to view the result
 
 ### 命令行 / CLI
 
@@ -226,8 +228,10 @@ export https_proxy=http://127.0.0.1:1082
 
 ## 输出位置 / Output Location
 
-- 源码运行 / Source mode: `output/PackName/` 或 `output/line_<product_id>/`
-- 打包程序 / Packaged app: `~/Sticker2GIF/output/PackName/` 或 `~/Sticker2GIF/output/line_<product_id>/`
+- 默认位置 / Default location:
+  - 源码运行 / Source mode: `output/PackName/` 或 `output/line_<product_id>/`
+  - 打包程序 / Packaged app: `~/Sticker2GIF/output/PackName/` 或 `~/Sticker2GIF/output/line_<product_id>/`
+- 在 GUI 中选择输出目录后，结果将保存到该目录的 `PackName/` 或 `line_<product_id>/` 子目录；所选目录会在下次启动时恢复。 / After choosing an output directory in the GUI, results are saved in its `PackName/` or `line_<product_id>/` subdirectory; the selection is restored next time the app opens.
 
 输出文件按 `001.gif`、`002.gif` 这样的顺序命名。 / Output files are numbered sequentially as `001.gif`, `002.gif`, and so on.
 
@@ -264,6 +268,9 @@ A: 取决于你的网络环境。脚本支持通过本地代理访问 Telegram A
 
 **Q: 为什么要自己填写 Telegram Bot Token？ / Why do I need to enter my own Telegram Bot Token?**  
 A: GitHub 项目不应该公开内置私人 Token。你可以通过 Telegram 的 `@BotFather` 创建自己的 Bot Token。 / A GitHub project should not publish a private token. You can create your own Bot Token with Telegram `@BotFather`.
+
+**Q: Token 保存在哪里？ / Where is the token stored?**  
+A: 保存在本机 `~/Sticker2GIF/settings.json`（文件权限为仅当前用户可读写），不会上传到任何服务器。清空 GUI 里的输入框即可删除。 / It is stored locally in `~/Sticker2GIF/settings.json` with owner-only file permissions and is never uploaded anywhere. Clear the field in the GUI to remove it.
 
 **Q: 为什么 LINE 静态包没有输出？ / Why are LINE static packs not exported?**  
 A: 当前实现只转换动态贴纸，静态贴纸会直接跳过。 / The current implementation only converts animated stickers; static packs are skipped.

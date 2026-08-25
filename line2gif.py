@@ -4,14 +4,13 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 import time
 import zipfile
 
 import requests
 
-from runtime_paths import ensure_output_root, ffmpeg_cmd
-
-OUT_BASE = ensure_output_root()
+from runtime_paths import ensure_output_root, ffmpeg_cmd, prune_empty_dir
 
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
@@ -67,56 +66,55 @@ def apng_to_gif(apng_path, gif_path):
     # 第二步：逐帧保存为 PNG 序列
     frames_dir = apng_path + "_frames"
     os.makedirs(frames_dir, exist_ok=True)
-    for i, f in enumerate(rgba_frames):
-        f.save(os.path.join(frames_dir, f"frame_{i:04d}.png"))
-
-    # 第三步：ffmpeg 生成调色板和 GIF
     palette = gif_path.replace(".gif", "_palette.png")
-    subprocess.run([
-        ffmpeg_cmd(), "-y",
-        "-i", os.path.join(frames_dir, "frame_%04d.png"),
-        "-vf", "palettegen=max_colors=256:reserve_transparent=1:stats_mode=diff",
-        palette
-    ], capture_output=True)
-
-    subprocess.run([
-        ffmpeg_cmd(), "-y",
-        "-i", os.path.join(frames_dir, "frame_%04d.png"),
-        "-i", palette,
-        "-lavfi", "[0:v][1:v] paletteuse=dither=none:new=1:alpha_threshold=128",
-        "-loop", "0",
-        gif_path
-    ], capture_output=True)
-
-    # 第四步：用 Pillow 重新写入正确 duration
-    result = Image.open(gif_path)
-    result_frames = []
     try:
-        while True:
-            result_frames.append(result.copy())
-            result.seek(result.tell() + 1)
-    except EOFError:
-        pass
+        for i, f in enumerate(rgba_frames):
+            f.save(os.path.join(frames_dir, f"frame_{i:04d}.png"))
 
-    if result_frames:
-        result_frames[0].save(
-            gif_path,
-            save_all=True,
-            append_images=result_frames[1:],
-            loop=0,
-            duration=durations[:len(result_frames)],
-            disposal=2,
-            optimize=False
-        )
+        # 第三步：ffmpeg 生成调色板和 GIF
+        subprocess.run([
+            ffmpeg_cmd(), "-y",
+            "-i", os.path.join(frames_dir, "frame_%04d.png"),
+            "-vf", "palettegen=max_colors=256:reserve_transparent=1:stats_mode=diff",
+            palette
+        ], capture_output=True)
 
-    shutil.rmtree(frames_dir)
-    if os.path.exists(palette):
-        os.remove(palette)
+        subprocess.run([
+            ffmpeg_cmd(), "-y",
+            "-i", os.path.join(frames_dir, "frame_%04d.png"),
+            "-i", palette,
+            "-lavfi", "[0:v][1:v] paletteuse=dither=none:new=1:alpha_threshold=128",
+            "-loop", "0",
+            gif_path
+        ], capture_output=True)
 
-def run(url):
+        # 第四步：用 Pillow 重新写入正确 duration
+        result = Image.open(gif_path)
+        result_frames = []
+        try:
+            while True:
+                result_frames.append(result.copy())
+                result.seek(result.tell() + 1)
+        except EOFError:
+            pass
+
+        if result_frames:
+            result_frames[0].save(
+                gif_path,
+                save_all=True,
+                append_images=result_frames[1:],
+                loop=0,
+                duration=durations[:len(result_frames)],
+                disposal=2,
+                optimize=False
+            )
+    finally:
+        shutil.rmtree(frames_dir, ignore_errors=True)
+        if os.path.exists(palette):
+            os.remove(palette)
+
+def run(url, output_root=None):
     pack_id = get_pack_id(url)
-    out_dir = os.path.join(OUT_BASE, f"line_{pack_id}")
-    os.makedirs(out_dir, exist_ok=True)
 
     print(f"🔍 读取表情包信息...")
     meta = get_metadata(pack_id)
@@ -130,40 +128,57 @@ def run(url):
         print("❌ 这个表情包没有动态贴纸，全是静态图")
         return
 
-    zip_path = download_zip(pack_id, "stickerpack", out_dir)
+    # 下载和解压都在临时目录进行，失败时不会在输出目录留下残留
+    work_dir = tempfile.mkdtemp(prefix=f"line_{pack_id}_")
+    try:
+        zip_path = download_zip(pack_id, "stickerpack", work_dir)
 
-    print(f"📦 解压中...")
-    extract_dir = os.path.join(out_dir, "extracted")
-    with zipfile.ZipFile(zip_path, "r") as z:
-        z.extractall(extract_dir)
-    os.remove(zip_path)
+        print(f"📦 解压中...")
+        extract_dir = os.path.join(work_dir, "extracted")
+        with zipfile.ZipFile(zip_path, "r") as z:
+            z.extractall(extract_dir)
+        os.remove(zip_path)
 
-    anim_dir = os.path.join(extract_dir, "animation@2x")
-    if not os.path.exists(anim_dir):
-        anim_dir = os.path.join(extract_dir, "animation")
-    if not os.path.exists(anim_dir):
-        shutil.rmtree(extract_dir)
-        print("❌ ZIP 里没有找到动态贴纸文件夹")
-        return
+        anim_dir = os.path.join(extract_dir, "animation@2x")
+        if not os.path.exists(anim_dir):
+            anim_dir = os.path.join(extract_dir, "animation")
+        if not os.path.exists(anim_dir):
+            print("❌ ZIP 里没有找到动态贴纸文件夹")
+            return
 
-    apng_files = sorted([f for f in os.listdir(anim_dir) if f.endswith(".png")])
-    total = len(apng_files)
-    print(f"🎭 找到 {total} 个动态贴纸\n")
+        apng_files = sorted([f for f in os.listdir(anim_dir) if f.endswith(".png")])
+        total = len(apng_files)
+        if not total:
+            print("❌ 动态贴纸文件夹是空的")
+            return
 
-    for i, fname in enumerate(apng_files, 1):
-        apng_path = os.path.join(anim_dir, fname)
-        gif_name = f"{i:03d}.gif"
-        gif_path = os.path.join(out_dir, gif_name)
-        print(f"[{i}/{total}] 转换 ", end="", flush=True)
-        try:
-            apng_to_gif(apng_path, gif_path)
-            print(f"-> {gif_name} ✓")
-        except Exception as e:
-            print(f"-> 失败：{e}")
-        time.sleep(0.05)
+        print(f"🎭 找到 {total} 个动态贴纸\n")
 
-    shutil.rmtree(extract_dir)
-    print(f"\n✅ 完成！GIF 保存在 output/line_{pack_id}/")
+        out_dir = ensure_output_root(output_root) / f"line_{pack_id}"
+        os.makedirs(out_dir, exist_ok=True)
+
+        converted = 0
+        for i, fname in enumerate(apng_files, 1):
+            apng_path = os.path.join(anim_dir, fname)
+            gif_name = f"{i:03d}.gif"
+            gif_path = os.path.join(out_dir, gif_name)
+            print(f"[{i}/{total}] 转换 ", end="", flush=True)
+            try:
+                apng_to_gif(apng_path, gif_path)
+                converted += 1
+                print(f"-> {gif_name} ✓")
+            except Exception as e:
+                print(f"-> 失败：{e}")
+            time.sleep(0.05)
+
+        if not converted:
+            prune_empty_dir(out_dir)
+            print("\n❌ 没有任何贴纸转换成功")
+            return
+
+        print(f"\n✅ 完成！{converted}/{total} 个 GIF 保存在 {out_dir}/")
+    finally:
+        shutil.rmtree(work_dir, ignore_errors=True)
 
 
 if __name__ == "__main__":

@@ -1,13 +1,13 @@
 import customtkinter as ctk
 import tkinter as tk
-from tkinter import scrolledtext
+from tkinter import filedialog, scrolledtext
 import threading
 import sys
 import os
 
 import sticker2gif
 import line2gif
-from runtime_paths import ensure_output_root, open_folder
+from runtime_paths import open_folder, save_bot_token, save_output_root, saved_bot_token, selected_output_root
 
 PRIMARY      = "#5E9E64"
 PRIMARY_DARK = "#4d8a53"
@@ -18,6 +18,10 @@ BG           = "#F7F8FA"
 TEXT         = "#1F2937"
 TEXT_MUTED   = "#6B7280"
 
+# 日志框行数：折叠高级设置时的常规高度，以及展开时的压缩高度
+LOG_ROWS         = 5
+LOG_ROWS_COMPACT = 2
+
 
 class App(ctk.CTk):
     def __init__(self):
@@ -26,9 +30,12 @@ class App(ctk.CTk):
         ctk.set_default_color_theme("green")
 
         self.title("翁叔表情包转 GIF")
-        self.geometry("720x660")
-        self.resizable(False, False)
+        self.geometry("820x755")
+        self.minsize(700, 700)
+        self.resizable(True, True)
         self.configure(fg_color=BG)
+        self.output_dir = selected_output_root()
+        self.saved_token = saved_bot_token()
 
         self._build_header()
         self._build_input()
@@ -37,6 +44,13 @@ class App(ctk.CTk):
         self._build_bottom()
         self._build_advanced()
         self._build_footer()
+
+        self.protocol("WM_DELETE_WINDOW", self._on_close)
+
+    def _on_close(self):
+        # 关窗时焦点可能仍在输入框，FocusOut 不一定触发，这里兜底保存
+        self._persist_token()
+        self.destroy()
 
     def _build_header(self):
         hdr = ctk.CTkFrame(self, fg_color=CARD, corner_radius=12,
@@ -97,6 +111,20 @@ class App(ctk.CTk):
             text_color=PRIMARY)
         self.platform_lbl.pack(side="right")
 
+        output_row = ctk.CTkFrame(box, fg_color="transparent")
+        output_row.pack(fill="x", padx=16, pady=(0, 12))
+        ctk.CTkLabel(output_row, text="输出目录",
+            font=ctk.CTkFont(family="PingFang SC", size=12),
+            text_color=TEXT_MUTED, width=52, anchor="w").pack(side="left")
+        self.output_dir_lbl = ctk.CTkLabel(output_row, text=str(self.output_dir),
+            font=ctk.CTkFont(family="Menlo", size=11), text_color=TEXT,
+            fg_color=BG, corner_radius=8, anchor="w")
+        self.output_dir_lbl.pack(side="left", fill="x", expand=True, padx=(8, 8), ipady=8)
+        ctk.CTkButton(output_row, text="选择…", width=72, height=34,
+            font=ctk.CTkFont(family="PingFang SC", size=12),
+            fg_color="#F0F7F0", hover_color="#DDEDDD", text_color=PRIMARY,
+            command=self.choose_output).pack(side="right")
+
     def _build_button(self):
         self.start_btn = ctk.CTkButton(self,
             text="⚡  开始转换",
@@ -120,7 +148,8 @@ class App(ctk.CTk):
             bg=CARD, fg=TEXT,
             relief="flat", bd=0,
             state="disabled",
-            wrap="word")
+            wrap="word",
+            height=LOG_ROWS)
         self.log.pack(fill="both", expand=True, padx=12, pady=(0, 12))
         self.log.tag_config("success", foreground=SUCCESS)
         self.log.tag_config("error",   foreground="#EF4444")
@@ -139,9 +168,10 @@ class App(ctk.CTk):
     def _build_advanced(self):
         self.adv_open = tk.BooleanVar(value=False)
 
-        toggle_frame = ctk.CTkFrame(self, fg_color=CARD, corner_radius=12,
-                                    border_width=1, border_color=BORDER)
-        toggle_frame.pack(fill="x", padx=20)
+        self.toggle_frame = ctk.CTkFrame(self, fg_color=CARD, corner_radius=12,
+                                         border_width=1, border_color=BORDER)
+        self.toggle_frame.pack(fill="x", padx=20)
+        toggle_frame = self.toggle_frame
 
         toggle_btn = ctk.CTkButton(toggle_frame,
             text="⚙️  高级设置",
@@ -185,22 +215,36 @@ class App(ctk.CTk):
             text_color=TEXT_MUTED, width=70, anchor="w").pack(side="left")
 
         self.token_entry = ctk.CTkEntry(token_row,
-            placeholder_text="Telegram Bot Token，仅 Telegram 需要",
+            placeholder_text="Telegram Bot Token，填一次即可，会自动记住",
             font=ctk.CTkFont(family="Menlo", size=12),
             height=34, corner_radius=8,
             fg_color=BG, border_color=BORDER, text_color=TEXT,
             show="*")
         self.token_entry.pack(side="left", fill="x", expand=True, padx=(8, 0))
+        if self.saved_token:
+            self.token_entry.insert(0, self.saved_token)
+        # 失焦即保存，避免填完没转换就关掉窗口导致丢失
+        self.token_entry.bind("<FocusOut>", lambda e: self._persist_token())
+
+    def _persist_token(self):
+        token = self.token_entry.get().strip()
+        if token != self.saved_token:
+            save_bot_token(token)
+            self.saved_token = token
 
     def _toggle_advanced(self):
         if self.adv_open.get():
             self.adv_frame.pack_forget()
             self.adv_arrow.configure(text="∨")
             self.adv_open.set(False)
+            # 收起时把日志框还原，重新占满剩余空间
+            self.log.configure(height=LOG_ROWS)
         else:
-            self.adv_frame.pack(fill="x", after=self.open_btn)
+            self.adv_frame.pack(fill="x", after=self.toggle_frame)
             self.adv_arrow.configure(text="∧")
             self.adv_open.set(True)
+            # 展开时压缩日志框，保证整体不超出屏幕可用高度
+            self.log.configure(height=LOG_ROWS_COMPACT)
 
     def _build_footer(self):
         footer = ctk.CTkFrame(self, fg_color="transparent")
@@ -221,10 +265,23 @@ class App(ctk.CTk):
         else:
             self.platform_lbl.configure(text="")
 
+    def choose_output(self):
+        directory = filedialog.askdirectory(
+            parent=self,
+            title="选择 GIF 输出目录",
+            initialdir=str(self.output_dir),
+        )
+        if directory:
+            self.output_dir = save_output_root(directory)
+            self.output_dir_lbl.configure(text=str(self.output_dir))
+
     def open_output(self):
-        open_folder(ensure_output_root())
+        open_folder(self.output_dir)
 
     def _log_write(self, text):
+        # 兜底：所有进入日志区的文本都过一遍脱敏，防止截图泄露 Token
+        text = sticker2gif.redact(text)
+
         def _write():
             self.log.configure(state="normal")
             if "✓" in text or "完成" in text:
@@ -253,7 +310,11 @@ class App(ctk.CTk):
         token = self.token_entry.get().strip()
         if token:
             os.environ["TELEGRAM_BOT_TOKEN"] = token
+        else:
+            os.environ.pop("TELEGRAM_BOT_TOKEN", None)
+        self._persist_token()
 
+        output_dir = self.output_dir
         self.start_btn.configure(state="disabled", text="转换中…")
         self.log.configure(state="normal")
         self.log.delete(1.0, tk.END)
@@ -269,11 +330,11 @@ class App(ctk.CTk):
             sys.stdout = Redirector(self._log_write)
             try:
                 if "line.me" in url or "store.line" in url.lower():
-                    line2gif.run(url)
+                    line2gif.run(url, output_dir)
                 else:
-                    sticker2gif.run(url)
+                    sticker2gif.run(url, output_dir)
             except Exception as e:
-                self._log_write(f"\n❌ 出错了：{e}\n")
+                self._log_write(f"\n❌ 出错了：{sticker2gif.redact(e)}\n")
             finally:
                 sys.stdout = old
                 self.after(0, lambda: self.start_btn.configure(

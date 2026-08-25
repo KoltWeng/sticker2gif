@@ -1,3 +1,5 @@
+import json
+import json
 import os
 import subprocess
 import sys
@@ -27,8 +29,78 @@ def output_root():
     return app_root() / "output"
 
 
-def ensure_output_root():
-    path = output_root()
+def settings_path():
+    return Path.home() / APP_NAME / "settings.json"
+
+
+def load_settings():
+    """Read the settings file, returning an empty dict when missing or corrupt."""
+    try:
+        data = json.loads(settings_path().read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def update_settings(**values):
+    """Merge values into the settings file. Keys set to None are removed."""
+    data = load_settings()
+    for key, value in values.items():
+        if value is None:
+            data.pop(key, None)
+        else:
+            data[key] = value
+
+    config_path = settings_path()
+    config_path.parent.mkdir(parents=True, exist_ok=True)
+    config_path.write_text(
+        json.dumps(data, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    # 文件含 Bot Token，限制为仅当前用户可读写
+    try:
+        config_path.chmod(0o600)
+    except OSError:
+        pass
+    return data
+
+
+def selected_output_root():
+    path = load_settings().get("output_root")
+    if path:
+        return Path(path).expanduser()
+    return output_root()
+
+
+def save_output_root(path):
+    path = Path(path).expanduser()
+    path.mkdir(parents=True, exist_ok=True)
+    update_settings(output_root=str(path))
+    return path
+
+
+def saved_bot_token():
+    token = load_settings().get("bot_token", "")
+    return token.strip() if isinstance(token, str) else ""
+
+
+def save_bot_token(token):
+    token = (token or "").strip()
+    update_settings(bot_token=token or None)
+    return token
+
+
+def prune_empty_dir(path):
+    """Remove the directory if it exists and is empty. Returns True when removed."""
+    try:
+        Path(path).rmdir()
+        return True
+    except OSError:
+        return False
+
+
+def ensure_output_root(path=None):
+    path = Path(path) if path is not None else output_root()
     path.mkdir(parents=True, exist_ok=True)
     return path
 

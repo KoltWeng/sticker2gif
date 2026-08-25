@@ -19,6 +19,82 @@ class RuntimePathsTest(unittest.TestCase):
                     expected = Path(tmp) / "Sticker2GIF" / "output"
                     self.assertEqual(runtime_paths.output_root(), expected)
 
+    def test_selected_output_root_uses_saved_preference(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            selected = Path(tmp) / "chosen-output"
+            settings = Path(tmp) / "settings.json"
+            with mock.patch.object(runtime_paths, "settings_path", return_value=settings):
+                self.assertEqual(runtime_paths.save_output_root(selected), selected)
+                self.assertTrue(selected.is_dir())
+                self.assertEqual(runtime_paths.selected_output_root(), selected)
+
+    def test_selected_output_root_falls_back_for_invalid_settings(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = Path(tmp) / "settings.json"
+            settings.write_text("not valid json", encoding="utf-8")
+            with mock.patch.object(runtime_paths, "settings_path", return_value=settings):
+                self.assertEqual(runtime_paths.selected_output_root(), runtime_paths.output_root())
+
+    def test_bot_token_round_trip(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = Path(tmp) / "settings.json"
+            with mock.patch.object(runtime_paths, "settings_path", return_value=settings):
+                self.assertEqual(runtime_paths.saved_bot_token(), "")
+                runtime_paths.save_bot_token("  123:abc  ")
+                self.assertEqual(runtime_paths.saved_bot_token(), "123:abc")
+
+    def test_saving_empty_token_removes_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = Path(tmp) / "settings.json"
+            with mock.patch.object(runtime_paths, "settings_path", return_value=settings):
+                runtime_paths.save_bot_token("123:abc")
+                runtime_paths.save_bot_token("")
+                self.assertEqual(runtime_paths.saved_bot_token(), "")
+                self.assertNotIn("bot_token", runtime_paths.load_settings())
+
+    def test_token_and_output_root_do_not_overwrite_each_other(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = Path(tmp) / "settings.json"
+            chosen = Path(tmp) / "gifs"
+            with mock.patch.object(runtime_paths, "settings_path", return_value=settings):
+                runtime_paths.save_bot_token("123:abc")
+                runtime_paths.save_output_root(chosen)
+                self.assertEqual(runtime_paths.saved_bot_token(), "123:abc")
+                self.assertEqual(runtime_paths.selected_output_root(), chosen)
+
+                runtime_paths.save_bot_token("456:def")
+                self.assertEqual(runtime_paths.selected_output_root(), chosen)
+
+    def test_settings_file_is_owner_only_readable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = Path(tmp) / "settings.json"
+            with mock.patch.object(runtime_paths, "settings_path", return_value=settings):
+                runtime_paths.save_bot_token("123:abc")
+                self.assertEqual(settings.stat().st_mode & 0o777, 0o600)
+
+    def test_load_settings_ignores_non_dict_payload(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = Path(tmp) / "settings.json"
+            settings.write_text('["unexpected"]', encoding="utf-8")
+            with mock.patch.object(runtime_paths, "settings_path", return_value=settings):
+                self.assertEqual(runtime_paths.load_settings(), {})
+                self.assertEqual(runtime_paths.saved_bot_token(), "")
+
+    def test_prune_empty_dir_removes_only_empty_directories(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            empty = Path(tmp) / "empty"
+            empty.mkdir()
+            self.assertTrue(runtime_paths.prune_empty_dir(empty))
+            self.assertFalse(empty.exists())
+
+            filled = Path(tmp) / "filled"
+            filled.mkdir()
+            (filled / "001.gif").write_text("", encoding="utf-8")
+            self.assertFalse(runtime_paths.prune_empty_dir(filled))
+            self.assertTrue(filled.is_dir())
+
+            self.assertFalse(runtime_paths.prune_empty_dir(Path(tmp) / "missing"))
+
     def test_open_folder_uses_open_on_macos(self):
         with mock.patch.object(runtime_paths.sys, "platform", "darwin"):
             with mock.patch.object(runtime_paths.subprocess, "Popen") as popen:
