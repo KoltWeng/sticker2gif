@@ -7,7 +7,16 @@ import os
 
 import sticker2gif
 import line2gif
-from runtime_paths import open_folder, save_bot_token, save_output_root, saved_bot_token, selected_output_root
+from runtime_paths import (
+    open_folder,
+    save_bot_token,
+    save_output_root,
+    proxy_is_reachable,
+    save_proxy_port,
+    saved_bot_token,
+    saved_proxy_port,
+    selected_output_root,
+)
 
 PRIMARY      = "#5E9E64"
 PRIMARY_DARK = "#4d8a53"
@@ -36,6 +45,7 @@ class App(ctk.CTk):
         self.configure(fg_color=BG)
         self.output_dir = selected_output_root()
         self.saved_token = saved_bot_token()
+        self.saved_port = saved_proxy_port()
 
         self._build_header()
         self._build_input()
@@ -50,6 +60,7 @@ class App(ctk.CTk):
     def _on_close(self):
         # 关窗时焦点可能仍在输入框，FocusOut 不一定触发，这里兜底保存
         self._persist_token()
+        self._persist_port()
         self.destroy()
 
     def _build_header(self):
@@ -199,11 +210,13 @@ class App(ctk.CTk):
             font=ctk.CTkFont(family="Menlo", size=12),
             width=90, height=34, corner_radius=8,
             fg_color=BG, border_color=BORDER, text_color=TEXT)
-        self.port_entry.insert(0, "1082")
+        if self.saved_port:
+            self.port_entry.insert(0, self.saved_port)
         self.port_entry.pack(side="left", padx=(8, 12))
+        self.port_entry.bind("<FocusOut>", lambda e: self._persist_port())
 
         ctk.CTkLabel(port_row,
-            text="如不确定，打开代理工具查看 HTTP 端口号",
+            text="留空表示直连；仅在需要 HTTP 代理时填写",
             font=ctk.CTkFont(family="PingFang SC", size=11),
             text_color=TEXT_MUTED).pack(side="left")
 
@@ -231,6 +244,12 @@ class App(ctk.CTk):
         if token != self.saved_token:
             save_bot_token(token)
             self.saved_token = token
+
+    def _persist_port(self):
+        port = self.port_entry.get().strip()
+        if port != self.saved_port:
+            save_proxy_port(port)
+            self.saved_port = port
 
     def _toggle_advanced(self):
         if self.adv_open.get():
@@ -303,9 +322,20 @@ class App(ctk.CTk):
 
         port = self.port_entry.get().strip()
         if port.isdigit():
+            if not proxy_is_reachable(port):
+                self._log_write(
+                    f"❌ 代理端口 {port} 没有响应，请确认代理软件已开启并使用该端口。\n"
+                    "   如果你的代理是 TUN / 增强模式，请清空端口框改用直连。\n"
+                )
+                return
             os.environ["http_proxy"]  = f"http://127.0.0.1:{port}"
             os.environ["https_proxy"] = f"http://127.0.0.1:{port}"
             os.environ["PROXY_PORT"] = port
+        else:
+            # 清空端口后要一并清掉环境变量，否则上次的设置会残留在进程里
+            for key in ("http_proxy", "https_proxy", "PROXY_PORT"):
+                os.environ.pop(key, None)
+        self._persist_port()
 
         token = self.token_entry.get().strip()
         if token:

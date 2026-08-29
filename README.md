@@ -25,7 +25,7 @@ This is a local macOS and Windows tool with both a GUI and CLI workflow. After y
 
 - 自动识别 Telegram 和 LINE 链接 / Auto-detects Telegram and LINE URLs
 - 支持 GUI 和命令行 / Supports GUI and command-line usage
-- Telegram 支持代理端口配置 / Telegram proxy port support
+- Telegram 支持代理端口配置，默认直连，端口会被记住 / Telegram proxy port support; direct connection by default and the port is remembered
 - Telegram Bot Token 可在 GUI 中填写，填一次即自动记住 / Telegram Bot Token can be entered in the GUI and is remembered
 - 转换日志实时显示 / Live conversion log
 - 一键打开输出文件夹 / One-click open output folder
@@ -87,7 +87,9 @@ playwright install chromium --only-shell
 
 ### Telegram 代理 / Telegram proxy
 
-Telegram API 在部分网络环境下需要本地代理。GUI 里默认端口是 `1082`，也可以在终端里设置 `http_proxy` 和 `https_proxy`。LINE 通常不需要代理。 / Telegram API may require a local proxy in restricted networks. The GUI defaults to port `1082`, and you can also set `http_proxy` / `https_proxy` in the terminal. LINE usually does not need a proxy.
+Telegram API 在部分网络环境下需要本地代理。GUI 里的代理端口**默认留空表示直连**，只在需要 HTTP 代理时填写；填过一次会被记住。如果代理是 TUN / 增强模式，通常不需要填端口。也可以在终端里设置 `http_proxy` 和 `https_proxy`。LINE 通常不需要代理。 / Telegram API may require a local proxy in restricted networks. In the GUI the proxy port is **empty by default, meaning a direct connection**; fill it in only when you need an HTTP proxy, and it will be remembered. If your proxy runs in TUN mode you usually do not need a port. You can also set `http_proxy` / `https_proxy` in the terminal. LINE usually does not need a proxy.
+
+点击“开始转换”前，程序会先检测填写的端口是否有程序监听，端口不通时会直接提示，而不是抛出网络错误堆栈。 / Before conversion starts, the app checks whether anything is listening on the given port and reports a clear message instead of a network stack trace.
 
 ---
 
@@ -190,7 +192,7 @@ git push origin v1.0.0
 
 1. 双击 `Sticker2GIF.app` / `Sticker2GIF.exe`，或源码模式下运行 `python3 app.py` / Double-click `Sticker2GIF.app` / `Sticker2GIF.exe`, or run `python3 app.py` in source mode
 2. 粘贴 Telegram 或 LINE 表情包链接 / Paste a Telegram or LINE sticker-pack URL
-3. 需要 Telegram 时填写代理端口 / Fill in the proxy port if you are using Telegram
+3. 需要 HTTP 代理时在“高级设置”里填写端口，留空则直连；填过会被记住 / Fill in the proxy port under “高级设置” only if you need an HTTP proxy — leave it empty for a direct connection; it is remembered
 4. 使用 Telegram 时在“高级设置”中填写 Bot Token，只需填一次，之后会自动恢复；清空输入框即可删除 / Enter the Bot Token under “高级设置” when using Telegram — only once, it is restored automatically afterwards; clear the field to delete it
 5. 如需更改保存位置，点击“选择…”并选取输出目录；App 会记住上次选择 / To change where files are saved, click “选择…” and choose an output directory; the app remembers it
 6. 点击“开始转换” / Click “开始转换”
@@ -265,6 +267,9 @@ LINE 动态贴纸会先拆出逐帧 PNG，再用 ffmpeg 调色板合成 GIF，�
 
 **Q: 为什么 Telegram 需要代理？ / Why does Telegram need a proxy?**  
 A: 取决于你的网络环境。脚本支持通过本地代理访问 Telegram API。 / It depends on your network. The scripts support Telegram API access through a local proxy.
+
+**Q: 报错 `Unable to connect to proxy ... Connection refused` 怎么办？ / What about `Unable to connect to proxy ... Connection refused`?**  
+A: 这是连不上你填的本地代理端口，不是 Telegram 的问题。确认代理软件已启动且端口一致，或者清空端口框改用直连。 / This means the local proxy port you entered is unreachable — not a Telegram problem. Make sure your proxy app is running on that port, or clear the port field to connect directly.
 
 **Q: 为什么要自己填写 Telegram Bot Token？ / Why do I need to enter my own Telegram Bot Token?**  
 A: GitHub 项目不应该公开内置私人 Token。你可以通过 Telegram 的 `@BotFather` 创建自己的 Bot Token。 / A GitHub project should not publish a private token. You can create your own Bot Token with Telegram `@BotFather`.

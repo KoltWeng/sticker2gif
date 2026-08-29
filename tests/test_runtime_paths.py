@@ -35,6 +35,38 @@ class RuntimePathsTest(unittest.TestCase):
             with mock.patch.object(runtime_paths, "settings_path", return_value=settings):
                 self.assertEqual(runtime_paths.selected_output_root(), runtime_paths.output_root())
 
+    def test_proxy_port_round_trip(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = Path(tmp) / "settings.json"
+            with mock.patch.object(runtime_paths, "settings_path", return_value=settings):
+                self.assertEqual(runtime_paths.saved_proxy_port(), "")
+                runtime_paths.save_proxy_port(" 1082 ")
+                self.assertEqual(runtime_paths.saved_proxy_port(), "1082")
+                runtime_paths.save_proxy_port("")
+                self.assertEqual(runtime_paths.saved_proxy_port(), "")
+
+    def test_non_numeric_proxy_port_is_not_saved(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = Path(tmp) / "settings.json"
+            with mock.patch.object(runtime_paths, "settings_path", return_value=settings):
+                runtime_paths.save_proxy_port("abc")
+                self.assertEqual(runtime_paths.saved_proxy_port(), "")
+                self.assertNotIn("proxy_port", runtime_paths.load_settings())
+
+    def test_proxy_is_reachable_detects_listening_socket(self):
+        import socket
+
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as srv:
+            srv.bind(("127.0.0.1", 0))
+            srv.listen(1)
+            port = srv.getsockname()[1]
+            self.assertTrue(runtime_paths.proxy_is_reachable(port))
+
+    def test_proxy_is_reachable_rejects_invalid_input(self):
+        self.assertFalse(runtime_paths.proxy_is_reachable("abc"))
+        self.assertFalse(runtime_paths.proxy_is_reachable(""))
+        self.assertFalse(runtime_paths.proxy_is_reachable(None))
+
     def test_bot_token_round_trip(self):
         with tempfile.TemporaryDirectory() as tmp:
             settings = Path(tmp) / "settings.json"

@@ -1,6 +1,7 @@
 import json
 import json
 import os
+import socket
 import subprocess
 import sys
 from pathlib import Path
@@ -79,6 +80,18 @@ def save_output_root(path):
     return path
 
 
+def saved_proxy_port():
+    port = load_settings().get("proxy_port", "")
+    port = str(port).strip()
+    return port if port.isdigit() else ""
+
+
+def save_proxy_port(port):
+    port = str(port or "").strip()
+    update_settings(proxy_port=port if port.isdigit() else None)
+    return port
+
+
 def saved_bot_token():
     token = load_settings().get("bot_token", "")
     return token.strip() if isinstance(token, str) else ""
@@ -88,6 +101,17 @@ def save_bot_token(token):
     token = (token or "").strip()
     update_settings(bot_token=token or None)
     return token
+
+
+def proxy_is_reachable(port, host="127.0.0.1", timeout=1.5):
+    """检测本地代理端口是否有程序在监听，避免把请求发给不存在的代理。"""
+    try:
+        port = int(str(port).strip())
+    except (TypeError, ValueError):
+        return False
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.settimeout(timeout)
+        return sock.connect_ex((host, port)) == 0
 
 
 def prune_empty_dir(path):
