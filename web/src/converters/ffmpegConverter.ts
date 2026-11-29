@@ -72,28 +72,43 @@ export async function convertVideoToGif(
     await ff.writeFile(inputName, new Uint8Array(videoBytes));
 
     if (options.preserveAlpha) {
-      await ff.exec([
-        "-y",
-        "-i",
-        inputName,
-        "-vf",
-        `${preFilter}format=rgba,palettegen=max_colors=256:reserve_transparent=1:stats_mode=diff`,
-        paletteName,
-      ]);
-      await ff.exec([
-        "-y",
-        "-i",
-        inputName,
-        "-i",
-        paletteName,
-        "-lavfi",
-        `[0:v]${preFilter}format=rgba[x];[x][1:v]paletteuse=dither=none:alpha_threshold=128`,
-        "-loop",
-        "0",
-        outputName,
-      ]);
+      // Telegram .webm stickers are VP9 with alpha; try libvpx-vp9 first to decode alpha properly,
+      // falling back to the default decoder if libvpx-vp9 is unavailable in this ffmpeg.wasm build.
+      const runAlphaPass = async (decoderArgs: string[]) => {
+        const rc1 = await ff.exec([
+          "-y",
+          ...decoderArgs,
+          "-i",
+          inputName,
+          "-vf",
+          `${preFilter}format=rgba,palettegen=max_colors=256:reserve_transparent=1:stats_mode=diff`,
+          paletteName,
+        ]);
+        if (rc1 !== 0) return rc1;
+        return ff.exec([
+          "-y",
+          ...decoderArgs,
+          "-i",
+          inputName,
+          "-i",
+          paletteName,
+          "-lavfi",
+          `[0:v]${preFilter}format=rgba[x];[x][1:v]paletteuse=dither=none:alpha_threshold=128`,
+          "-loop",
+          "0",
+          outputName,
+        ]);
+      };
+
+      let rc = options.inputExt === "webm" ? await runAlphaPass(["-c:v", "libvpx-vp9"]) : 1;
+      if (rc !== 0) {
+        rc = await runAlphaPass([]);
+      }
+      if (rc !== 0) {
+        throw new Error(`ffmpeg 转换透明视频失败（退出码 ${rc}）`);
+      }
     } else {
-      await ff.exec([
+      const rc1 = await ff.exec([
         "-y",
         "-i",
         inputName,
@@ -101,7 +116,10 @@ export async function convertVideoToGif(
         `${preFilter}palettegen=max_colors=256:stats_mode=diff`,
         paletteName,
       ]);
-      await ff.exec([
+      if (rc1 !== 0) {
+        throw new Error(`ffmpeg 生成调色板失败（退出码 ${rc1}）`);
+      }
+      const rc2 = await ff.exec([
         "-y",
         "-i",
         inputName,
@@ -113,6 +131,9 @@ export async function convertVideoToGif(
         "0",
         outputName,
       ]);
+      if (rc2 !== 0) {
+        throw new Error(`ffmpeg 合成 GIF 失败（退出码 ${rc2}）`);
+      }
     }
 
     const outData = await ff.readFile(outputName);
