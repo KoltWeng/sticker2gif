@@ -128,6 +128,11 @@ export interface Translations {
   catQuotes: string[];
 
   footerText: string;
+  footerLinkHome: string;
+  footerLinkGuide: string;
+  footerLinkPrivacy: string;
+  footerLinkTerms: string;
+  footerLinkContact: string;
 }
 
 export const TRANSLATIONS: Record<Locale, Translations> = {
@@ -301,6 +306,11 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     catQuotes: ["盯——", "快粘贴链接转 GIF", "别光摸我，干活！", "哼，本喵在看你"],
 
     footerText: "翁叔表情包转 GIF · UncleWeng Stickers（浏览器本地转换 · 零服务器转码）",
+    footerLinkHome: "KoltGames 主站",
+    footerLinkGuide: "详细教程",
+    footerLinkPrivacy: "隐私政策",
+    footerLinkTerms: "使用条款",
+    footerLinkContact: "联系我们",
   },
 
   en: {
@@ -473,6 +483,11 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     catQuotes: ["*stares intensely*", "Paste a link already.", "No petting, convert GIFs.", "Watching your cursor..."],
 
     footerText: "UncleWeng Stickers · Browser-Local GIF Converter (Zero Server Transcoding)",
+    footerLinkHome: "KoltGames Home",
+    footerLinkGuide: "Full Guide",
+    footerLinkPrivacy: "Privacy Policy",
+    footerLinkTerms: "Terms of Service",
+    footerLinkContact: "Contact",
   },
 
   ja: {
@@ -645,5 +660,10 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     catQuotes: ["じーっ…", "早くURLを貼るにゃ", "撫でる前にGIF変換だにゃ", "カーソル見てるぞ…"],
 
     footerText: "ウェンおじスタンプ · UncleWeng Stickers（ブラウザ完結型GIF変換）",
+    footerLinkHome: "KoltGames ホーム",
+    footerLinkGuide: "使い方ガイド",
+    footerLinkPrivacy: "プライバシーポリシー",
+    footerLinkTerms: "利用規約",
+    footerLinkContact: "お問い合わせ",
   },
 };

@@ -435,7 +435,20 @@ export function App() {
           </div>
         </main>
 
-        <footer className="footer">{t.footerText}</footer>
+        <footer className="footer">
+          <div>{t.footerText}</div>
+          <nav className="footer-links" aria-label="Legal and studio links">
+            <a href="https://koltgames.com/" target="_blank" rel="noopener noreferrer">{t.footerLinkHome}</a>
+            <span aria-hidden="true">·</span>
+            <a href="https://koltgames.com/guides/sticker-to-gif-guide.html" target="_blank" rel="noopener noreferrer">{t.footerLinkGuide}</a>
+            <span aria-hidden="true">·</span>
+            <a href="https://koltgames.com/privacy.html" target="_blank" rel="noopener noreferrer">{t.footerLinkPrivacy}</a>
+            <span aria-hidden="true">·</span>
+            <a href="https://koltgames.com/terms.html" target="_blank" rel="noopener noreferrer">{t.footerLinkTerms}</a>
+            <span aria-hidden="true">·</span>
+            <a href="https://koltgames.com/contact.html" target="_blank" rel="noopener noreferrer">{t.footerLinkContact}</a>
+          </nav>
+        </footer>
       </div>
 
       <TabbyCatMascot />
