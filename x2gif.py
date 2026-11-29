@@ -466,7 +466,7 @@ def _pack_folder_name(author: str, tweet_id: str) -> str:
     return f"x_{tweet_id}"
 
 
-def run(url: str):
+def run(url: str, output_root=None):
     proxies = get_proxies()
     resolved_url = expand_short_url(url, proxies=proxies)
     username, tweet_id = parse_tweet_url(resolved_url)
@@ -495,7 +495,7 @@ def run(url: str):
             print("💡 检测到引用的原帖包含 GIF 动图，如需导出请直接粘贴原帖链接")
         return
 
-    out_dir = ensure_output_root() / _pack_folder_name(author, info["tweet_id"])
+    out_dir = ensure_output_root(output_root) / _pack_folder_name(author, info["tweet_id"])
     os.makedirs(out_dir, exist_ok=True)
 
     total = len(gifs)
