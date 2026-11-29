@@ -1,14 +1,14 @@
 # 翁叔表情包转 GIF / Sticker2GIF
 
-> 在本地把 Telegram 和 LINE 表情包批量转换成 GIF 动图。 / Batch convert Telegram and LINE sticker packs into GIFs locally.
+> 在本地把 Telegram、LINE 和 X (Twitter) 的表情与 GIF 动图批量导出为 GIF 文件（macOS 桌面版）。 / Batch export Telegram, LINE, and X (Twitter) stickers/GIFs to GIF locally on macOS desktop.
 
 ---
 
 ## 项目简介 / Project Overview
 
-这是一个面向 macOS 和 Windows 的本地转换工具，支持图形界面和命令行两种方式。你粘贴表情包链接后，程序会自动识别平台、下载原始素材，并按格式转换成 GIF。
+这是一个面向 macOS 的本地桌面转换工具（同时支持命令行），可打包为可直接拖拽安装到「应用程序」的 `.dmg` 安装包。粘贴 Telegram、LINE 表情包链接或 X (Twitter) 帖子链接后，程序会自动识别平台、下载原始素材，并按格式转换成 GIF。
 
-This is a local macOS and Windows tool with both a GUI and CLI workflow. After you paste a sticker-pack URL, the app detects the platform, downloads the source assets, and converts them to GIF.
+This is a local macOS desktop tool (with CLI support) that can be packaged as a drag-to-Applications `.dmg` installer. Paste a Telegram/LINE sticker-pack URL or an X (Twitter) post URL, and the app automatically detects the platform, downloads source media, and exports GIF files locally.
 
 ---
 
@@ -16,21 +16,21 @@ This is a local macOS and Windows tool with both a GUI and CLI workflow. After y
 
 | 平台 / Platform | 链接格式 / URL format | 源格式 / Source formats | 说明 / Notes |
 |---|---|---|---|
-| Telegram | `https://t.me/addstickers/PackName` <br> `https://t.me/addemoji/PackName` | `.tgs` / `.webm` / `.webp` | 支持贴纸和 emoji 包。 / Supports sticker and emoji packs. |
+| Telegram | `https://t.me/addstickers/PackName` <br> `https://t.me/addemoji/PackName` | `.tgs` / `.webm` / `.webp` | 支持贴纸和 emoji 包；需填写 Bot Token。 / Supports sticker and emoji packs; requires Bot Token. |
 | LINE | `https://store.line.me/stickershop/product/12345678/...` | 动态 APNG / Animated APNG | 仅转换动态贴纸，静态包会跳过。 / Only animated stickers are converted; static packs are skipped. |
+| X (Twitter) | `https://x.com/user/status/1234567890` <br> `https://twitter.com/user/status/1234567890` | 帖子 GIF（`animated_gif` MP4） | 无需登录或 API Key；仅导出 GIF 动图（跳过普通视频与静态图），尽量保留原尺寸与帧率。 / No login or API key needed; exports `animated_gif` only, preserving original resolution and FPS. |
 
 ---
 
 ## 功能 / Features
 
-- 自动识别 Telegram 和 LINE 链接 / Auto-detects Telegram and LINE URLs
-- 支持 GUI 和命令行 / Supports GUI and command-line usage
-- Telegram 支持代理端口配置 / Telegram proxy port support
-- Telegram Bot Token 可在 GUI 中填写 / Telegram Bot Token can be entered in the GUI
+- 自动识别 Telegram、LINE 和 X (Twitter) 链接 / Auto-detects Telegram, LINE, and X (Twitter) URLs
+- X (Twitter) 帖子 GIF 自动提取与高清转 GIF（保留原尺寸与帧率，跳过普通视频与静态图） / Extracts X `animated_gif` attachments and converts to GIF at original resolution and FPS
+- 支持图形界面（GUI）和命令行（CLI） / Supports both GUI and CLI workflows
+- 支持代理端口配置与 Telegram Bot Token 本地持久化保存 / Local proxy port and Telegram Bot Token persistence
 - 转换日志实时显示 / Live conversion log
-- 一键打开输出文件夹 / One-click open output folder
-- 结果按表情包分目录保存 / Results are saved in per-pack folders
-- 支持打包为 macOS `.app` 和 Windows `.exe` / Can be packaged as macOS `.app` and Windows `.exe`
+- 一键打开输出文件夹，结果按来源分目录保存 / One-click open output folder with per-pack/per-post folders
+- 支持构建 macOS `.dmg` 拖拽安装包与 `.app` 应用程序 / Builds macOS `.dmg` installer and standalone `.app` bundle
 
 ---
 
@@ -54,14 +54,15 @@ This is a local macOS and Windows tool with both a GUI and CLI workflow. After y
 
 ```text
 sticker2gif/
-├── assets/                 # README 图片资源 / README image assets
-├── app.py                  # 图形界面 / GUI app
+├── assets/                 # 应用图标与 README 图片资源 / App icon and README assets
+├── app.py                  # 桌面图形界面 / Desktop GUI app
 ├── sticker2gif.py          # Telegram 转换逻辑 / Telegram converter
 ├── line2gif.py             # LINE 转换逻辑 / LINE converter
-├── runtime_paths.py        # 跨平台路径和打包辅助 / Runtime path helpers
+├── x2gif.py                # X (Twitter) GIF 转换逻辑 / X (Twitter) GIF converter
+├── runtime_paths.py        # 路径、配置持久化和打包辅助 / Runtime path & config helpers
 ├── requirements.txt        # Python 依赖 / Python dependencies
-├── sticker2gif.spec        # PyInstaller 打包配置 / PyInstaller config
-├── scripts/                # 构建脚本 / Build scripts
+├── sticker2gif.spec        # PyInstaller macOS 应用打包配置 / PyInstaller config
+├── scripts/build_macos.sh  # macOS .app / .dmg 构建脚本 / macOS build script
 └── output/                 # 输出目录 / Output directory
 ```
 
@@ -84,22 +85,22 @@ playwright install chromium --only-shell
 
 说明：`tkinter` 通常随 Python 自带；Telegram 的 `.tgs` 渲染依赖 `playwright` 和 Chromium；`imageio-ffmpeg` 会提供可移植的 ffmpeg。打包时会额外下载 Lottie Web 脚本。/ Note: `tkinter` usually ships with Python; Telegram `.tgs` rendering depends on `playwright` and Chromium; `imageio-ffmpeg` provides a portable ffmpeg binary. Packaging also downloads the Lottie Web script.
 
-### Telegram 代理 / Telegram proxy
+### 代理设置 / Proxy
 
-Telegram API 在部分网络环境下需要本地代理。GUI 里默认端口是 `1082`，也可以在终端里设置 `http_proxy` 和 `https_proxy`。LINE 通常不需要代理。 / Telegram API may require a local proxy in restricted networks. The GUI defaults to port `1082`, and you can also set `http_proxy` / `https_proxy` in the terminal. LINE usually does not need a proxy.
+Telegram API 与 X (Twitter) 在部分网络环境下需要本地代理。GUI 高级设置中默认端口为 `1082`（留空则直连），也可以在终端中设置 `http_proxy` 和 `https_proxy`。LINE 通常不需要代理。 / Telegram API and X (Twitter) may require a local proxy in restricted networks. The GUI defaults to port `1082` (leave blank for direct connection), and CLI also reads `http_proxy` / `https_proxy`.
 
 ---
 
-## 获取方式 / Getting the App
+## 获取与安装方式 / Installation (macOS)
 
 ### 普通用户 / For regular users
 
-推荐从 GitHub Releases 下载已经打包好的版本： / Download the packaged build from GitHub Releases:
+从 GitHub Releases 或本地构建产物中获取 macOS 安装镜像：
 
-- macOS: `Sticker2GIF-macOS.zip`，解压后双击 `Sticker2GIF.app` / unzip and double-click `Sticker2GIF.app`
-- Windows: `Sticker2GIF-Windows.zip`，解压后双击 `Sticker2GIF.exe` / unzip and double-click `Sticker2GIF.exe`
+- **推荐**：双击 `Sticker2GIF-macOS.dmg`，将 `Sticker2GIF.app` 拖拽到 `Applications`（应用程序）文件夹即可完成安装。
+- **绿色压缩包**：也可以解压 `Sticker2GIF-macOS.zip` 后直接双击 `Sticker2GIF.app`。
 
-第一次打开 macOS 版本时，如果系统提示“无法验证开发者”，可以右键点击 App，选择“打开”。 / On macOS, if the system says the developer cannot be verified, right-click the app and choose “Open”.
+第一次打开时，如果 macOS 提示“无法验证开发者”，请右键点击 `Sticker2GIF.app` 选择“打开”，或在「系统设置 → 隐私与安全性」中点击“仍要打开”。
 
 ### 开发者 / For developers
 
@@ -146,7 +147,7 @@ python3 app.py
 
 本项目使用 PyInstaller 生成桌面程序。推荐做法是：源码提交到 GitHub，`.app` / `.exe` 放到 GitHub Releases，不把大体积二进制提交进仓库。 / This project uses PyInstaller to build desktop apps. The recommended workflow is to keep source code in the repository and publish `.app` / `.exe` artifacts through GitHub Releases instead of committing large binaries.
 
-### macOS
+### macOS 安装包构建 / Build macOS Installer
 
 ```bash
 bash scripts/build_macos.sh
@@ -155,30 +156,19 @@ bash scripts/build_macos.sh
 生成结果： / Output:
 
 ```text
-release/Sticker2GIF-macOS.zip
+release/Sticker2GIF-macOS.dmg   # macOS 拖拽安装包（含 Applications 快捷方式）
+release/Sticker2GIF-macOS.zip   # 独立 .app 压缩包
 ```
 
-### Windows
-
-```bat
-scripts\build_windows.bat
-```
-
-生成结果： / Output:
-
-```text
-release\Sticker2GIF-Windows.zip
-```
-
-说明：构建脚本只下载 Chromium headless shell 和 Lottie Web 脚本；ffmpeg 由 `imageio-ffmpeg` 随 Python 依赖一起打包。 / Note: the build scripts download only the Chromium headless shell and Lottie Web script; ffmpeg is bundled through the `imageio-ffmpeg` Python package.
+说明：构建脚本会自动准备 Chromium headless shell、Lottie Web 脚本，并通过 `sticker2gif.spec` 将 `imageio-ffmpeg` 内置的 `ffmpeg` 一并打包进 `Sticker2GIF.app`。
 
 ### 自动发布 / Automated Releases
 
-推送形如 `v1.0.0` 的 Git tag 后，GitHub Actions 会在 macOS 和 Windows runner 上构建程序，并自动创建 GitHub Release、上传两个 ZIP 文件。 / Push a tag such as `v1.0.0`; GitHub Actions will build both platforms and automatically create a GitHub Release with the two ZIP files.
+推送形如 `v1.1.0` 的 Git tag 后，GitHub Actions 会在 macOS runner 上构建 `.dmg` 与 `.zip`，并自动创建 GitHub Release。
 
 ```bash
-git tag v1.0.0
-git push origin v1.0.0
+git tag v1.1.0
+git push origin v1.1.0
 ```
 
 ---
@@ -215,6 +205,12 @@ LINE：
 python3 line2gif.py "https://store.line.me/stickershop/product/12345678/zh-Hant"
 ```
 
+X (Twitter)：
+
+```bash
+python3 x2gif.py "https://x.com/username/status/1234567890"
+```
+
 如果需要代理，可以先在终端中设置： / If you need a proxy, set it in the terminal first:
 
 ```bash
@@ -226,14 +222,21 @@ export https_proxy=http://127.0.0.1:1082
 
 ## 输出位置 / Output Location
 
-- 源码运行 / Source mode: `output/PackName/` 或 `output/line_<product_id>/`
-- 打包程序 / Packaged app: `~/Sticker2GIF/output/PackName/` 或 `~/Sticker2GIF/output/line_<product_id>/`
+- 源码运行 / Source mode: `output/PackName/`、`output/line_<product_id>/` 或 `output/x_<author>_<tweet_id>/`
+- 安装版程序 / Installed app: `~/Sticker2GIF/output/PackName/`、`~/Sticker2GIF/output/line_<product_id>/` 或 `~/Sticker2GIF/output/x_<author>_<tweet_id>/`
 
 输出文件按 `001.gif`、`002.gif` 这样的顺序命名。 / Output files are numbered sequentially as `001.gif`, `002.gif`, and so on.
 
 ---
 
 ## 工作原理 / How It Works
+
+### X (Twitter)
+
+1. 自动识别 `x.com` / `twitter.com` / `t.co` 等链接并提取帖子 ID
+2. 依次通过公开元数据接口（Syndication / FxTwitter / VxTwitter）获取帖子媒体信息（无需登录或 API Key）
+3. 仅筛选 `animated_gif` 类型（跳过普通视频与静态图），下载其原始 MP4 文件
+4. 使用 ffmpeg 调色板两遍法保留原始分辨率和帧率合成循环 GIF，并清理临时文件
 
 ### Telegram
 

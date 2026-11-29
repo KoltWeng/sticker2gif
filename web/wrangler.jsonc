@@ -1,0 +1,31 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "uncleweng-stickers",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-29",
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"],
+    "not_found_handling": "single-page-application"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "uncleweng-stickers-db",
+      "database_id": "f3b648fc-5e1d-40b8-ac15-5daa5821926e"
+    }
+  ],
+  "routes": [
+    {
+      "pattern": "stickers.koltgames.com",
+      "custom_domain": true
+    }
+  ]
+}

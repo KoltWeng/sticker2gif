@@ -9,3 +9,4 @@ vendor/
 *.spec.bak
 
 output/
+config.json

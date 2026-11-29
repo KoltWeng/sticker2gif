@@ -1,3 +1,4 @@
+import json
 import os
 import subprocess
 import sys
@@ -5,6 +6,7 @@ from pathlib import Path
 
 
 APP_NAME = "Sticker2GIF"
+DEFAULT_PROXY_PORT = "1082"
 
 
 def is_frozen():
@@ -15,6 +17,37 @@ def app_root():
     if is_frozen():
         return Path.home() / APP_NAME
     return Path(__file__).resolve().parent
+
+
+def config_path():
+    return app_root() / "config.json"
+
+
+def load_config():
+    path = config_path()
+    if not path.exists():
+        return {"proxy_port": DEFAULT_PROXY_PORT, "telegram_bot_token": ""}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError("invalid config")
+        return {
+            "proxy_port": str(data.get("proxy_port", DEFAULT_PROXY_PORT)),
+            "telegram_bot_token": str(data.get("telegram_bot_token", "")),
+        }
+    except Exception:
+        return {"proxy_port": DEFAULT_PROXY_PORT, "telegram_bot_token": ""}
+
+
+def save_config(proxy_port: str, telegram_bot_token: str):
+    path = config_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "proxy_port": proxy_port.strip(),
+        "telegram_bot_token": telegram_bot_token.strip(),
+    }
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    return path
 
 
 def bundle_root():

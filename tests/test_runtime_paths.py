@@ -100,6 +100,25 @@ class RuntimePathsTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "TELEGRAM_BOT_TOKEN"):
                 sticker2gif.get_bot_token()
 
+    def test_save_and_load_config_roundtrip(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.object(runtime_paths, "app_root", return_value=Path(tmp)):
+                runtime_paths.save_config("7890", "bot-token-123")
+                loaded = runtime_paths.load_config()
+                self.assertEqual(
+                    loaded,
+                    {"proxy_port": "7890", "telegram_bot_token": "bot-token-123"},
+                )
+
+    def test_load_config_defaults_when_missing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.object(runtime_paths, "app_root", return_value=Path(tmp)):
+                loaded = runtime_paths.load_config()
+                self.assertEqual(
+                    loaded,
+                    {"proxy_port": runtime_paths.DEFAULT_PROXY_PORT, "telegram_bot_token": ""},
+                )
+
 
 if __name__ == "__main__":
     unittest.main()

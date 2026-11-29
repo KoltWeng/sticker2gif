@@ -7,7 +7,8 @@ import os
 
 import sticker2gif
 import line2gif
-from runtime_paths import ensure_output_root, open_folder
+import x2gif
+from runtime_paths import ensure_output_root, load_config, open_folder, save_config
 
 PRIMARY      = "#5E9E64"
 PRIMARY_DARK = "#4d8a53"
@@ -26,9 +27,11 @@ class App(ctk.CTk):
         ctk.set_default_color_theme("green")
 
         self.title("翁叔表情包转 GIF")
-        self.geometry("720x660")
+        self.geometry("720x680")
         self.resizable(False, False)
         self.configure(fg_color=BG)
+        self._config = load_config()
+        self._had_gui_token = bool(self._config.get("telegram_bot_token"))
 
         self._build_header()
         self._build_input()
@@ -55,7 +58,7 @@ class App(ctk.CTk):
         ctk.CTkLabel(txt, text="翁叔表情包转GIF",
             font=ctk.CTkFont(family="PingFang SC", size=24, weight="bold"),
             text_color=TEXT, anchor="w").pack(anchor="w")
-        ctk.CTkLabel(txt, text="支持 Telegram / LINE",
+        ctk.CTkLabel(txt, text="支持 Telegram / LINE / X (Twitter)",
             font=ctk.CTkFont(family="PingFang SC", size=14),
             text_color=PRIMARY, anchor="w").pack(anchor="w", pady=(2, 0))
         ctk.CTkLabel(txt, text="一键导出全部 GIF 动图",
@@ -67,7 +70,7 @@ class App(ctk.CTk):
                            border_width=1, border_color=BORDER)
         box.pack(fill="x", padx=20, pady=(12, 0))
 
-        ctk.CTkLabel(box, text="表情包链接",
+        ctk.CTkLabel(box, text="表情包 / 帖子链接",
             font=ctk.CTkFont(family="PingFang SC", size=12),
             text_color=TEXT_MUTED).pack(anchor="w", padx=16, pady=(12, 4))
 
@@ -78,7 +81,7 @@ class App(ctk.CTk):
             font=ctk.CTkFont(size=14)).pack(side="left")
 
         self.url_entry = ctk.CTkEntry(entry_row,
-            placeholder_text="粘贴 Telegram 或 Line 表情包链接",
+            placeholder_text="粘贴 Telegram、LINE 表情包或 X (Twitter) 帖子链接",
             font=ctk.CTkFont(family="PingFang SC", size=13),
             fg_color=BG, border_color=BORDER,
             text_color=TEXT, height=44, corner_radius=10)
@@ -89,7 +92,7 @@ class App(ctk.CTk):
         hint_row = ctk.CTkFrame(box, fg_color="transparent")
         hint_row.pack(fill="x", padx=16, pady=(0, 12))
         ctk.CTkLabel(hint_row,
-            text="例如：https://t.me/addstickers/xxx 或 https://store.line.me/stickershop/product/xxx",
+            text="例如：t.me/addstickers/xxx、store.line.me/stickershop/product/xxx 或 x.com/xxx/status/xxx",
             font=ctk.CTkFont(family="PingFang SC", size=11),
             text_color=TEXT_MUTED).pack(side="left")
         self.platform_lbl = ctk.CTkLabel(hint_row, text="",
@@ -169,11 +172,12 @@ class App(ctk.CTk):
             font=ctk.CTkFont(family="Menlo", size=12),
             width=90, height=34, corner_radius=8,
             fg_color=BG, border_color=BORDER, text_color=TEXT)
-        self.port_entry.insert(0, "1082")
+        if self._config.get("proxy_port"):
+            self.port_entry.insert(0, self._config["proxy_port"])
         self.port_entry.pack(side="left", padx=(8, 12))
 
         ctk.CTkLabel(port_row,
-            text="如不确定，打开代理工具查看 HTTP 端口号",
+            text="Telegram 和 X 可能需要代理端口；留空则直连",
             font=ctk.CTkFont(family="PingFang SC", size=11),
             text_color=TEXT_MUTED).pack(side="left")
 
@@ -185,11 +189,13 @@ class App(ctk.CTk):
             text_color=TEXT_MUTED, width=70, anchor="w").pack(side="left")
 
         self.token_entry = ctk.CTkEntry(token_row,
-            placeholder_text="Telegram Bot Token，仅 Telegram 需要",
+            placeholder_text="仅 Telegram 需要（X 和 LINE 无需填写）",
             font=ctk.CTkFont(family="Menlo", size=12),
             height=34, corner_radius=8,
             fg_color=BG, border_color=BORDER, text_color=TEXT,
             show="*")
+        if self._config.get("telegram_bot_token"):
+            self.token_entry.insert(0, self._config["telegram_bot_token"])
         self.token_entry.pack(side="left", fill="x", expand=True, padx=(8, 0))
 
     def _toggle_advanced(self):
@@ -206,7 +212,7 @@ class App(ctk.CTk):
         footer = ctk.CTkFrame(self, fg_color="transparent")
         footer.pack(fill="x", pady=(8, 8))
         ctk.CTkLabel(footer,
-            text="v1.0.0  |  翁叔出品  |  仅供学习交流",
+            text="v1.1.0  |  翁叔出品  |  仅供学习交流",
             font=ctk.CTkFont(family="PingFang SC", size=11),
             text_color=TEXT_MUTED).pack()
 
@@ -215,7 +221,9 @@ class App(ctk.CTk):
         if "t.me" in url or "telegram" in url.lower():
             self.platform_lbl.configure(text="📱 Telegram", text_color=PRIMARY)
         elif "line.me" in url or "store.line" in url.lower():
-            self.platform_lbl.configure(text="💬 Line", text_color=PRIMARY)
+            self.platform_lbl.configure(text="💬 LINE", text_color=PRIMARY)
+        elif x2gif.is_x_url(url):
+            self.platform_lbl.configure(text="𝕏 X (Twitter)", text_color=PRIMARY)
         elif url:
             self.platform_lbl.configure(text="❓ 未知平台", text_color=TEXT_MUTED)
         else:
@@ -231,7 +239,7 @@ class App(ctk.CTk):
                 self.log.insert(tk.END, text, "success")
             elif "失败" in text or "❌" in text:
                 self.log.insert(tk.END, text, "error")
-            elif "📦" in text or "🎭" in text:
+            elif "📦" in text or "🎭" in text or "💡" in text:
                 self.log.insert(tk.END, text, "info")
             else:
                 self.log.insert(tk.END, text)
@@ -245,14 +253,27 @@ class App(ctk.CTk):
             return
 
         port = self.port_entry.get().strip()
+        token = self.token_entry.get().strip()
+        try:
+            save_config(port, token)
+        except Exception:
+            pass
+
         if port.isdigit():
             os.environ["http_proxy"]  = f"http://127.0.0.1:{port}"
             os.environ["https_proxy"] = f"http://127.0.0.1:{port}"
             os.environ["PROXY_PORT"] = port
+        else:
+            os.environ.pop("PROXY_PORT", None)
+            os.environ.pop("http_proxy", None)
+            os.environ.pop("https_proxy", None)
 
-        token = self.token_entry.get().strip()
         if token:
             os.environ["TELEGRAM_BOT_TOKEN"] = token
+            self._had_gui_token = True
+        elif self._had_gui_token:
+            os.environ.pop("TELEGRAM_BOT_TOKEN", None)
+            self._had_gui_token = False
 
         self.start_btn.configure(state="disabled", text="转换中…")
         self.log.configure(state="normal")
@@ -268,10 +289,14 @@ class App(ctk.CTk):
             old = sys.stdout
             sys.stdout = Redirector(self._log_write)
             try:
-                if "line.me" in url or "store.line" in url.lower():
+                if x2gif.is_x_url(url):
+                    x2gif.run(url)
+                elif "line.me" in url or "store.line" in url.lower():
                     line2gif.run(url)
                 else:
                     sticker2gif.run(url)
+            except SystemExit:
+                pass
             except Exception as e:
                 self._log_write(f"\n❌ 出错了：{e}\n")
             finally:
