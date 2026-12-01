@@ -1,11 +1,24 @@
 export type Platform = "telegram" | "line" | "x";
 export type QualityPreset = "original" | "wechat";
 
+export interface AuthUser {
+  email: string;
+  name: string;
+  provider: "wechat";
+  avatarUrl?: string | null;
+}
+
+export interface AuthProviders {
+  wechat: boolean;
+  wechatMpName: string | null;
+  wechatQrUrl: string | null;
+}
+
 export interface DemoUser {
   name: string;
   email: string;
-  provider: "email" | "google" | "github";
-  initials: string;
+  provider: "email" | "google" | "github" | "wechat";
+  initials?: string;
 }
 
 export interface AccountState {
@@ -17,6 +30,8 @@ export interface AccountState {
   remainingToday: number | null;
   hasServerTelegramToken: boolean;
   demoRedeemCode: string | null;
+  user?: AuthUser | null;
+  authProviders?: AuthProviders;
 }
 
 export interface TelegramResolveItem {

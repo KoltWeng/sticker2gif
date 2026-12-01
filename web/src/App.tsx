@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { AdSlot } from "./components/AdSlot";
+import { AuthModal } from "./components/AuthModal";
 import { InfoSections } from "./components/InfoSections";
 import { PlatformAppIcon } from "./components/PlatformIcons";
 import { TabbyCatMascot } from "./components/TabbyCatMascot";
@@ -29,6 +30,7 @@ const DEFAULT_ACCOUNT: AccountState = {
   remainingToday: 5,
   hasServerTelegramToken: false,
   demoRedeemCode: null,
+  user: null,
 };
 
 const LOCALES: Locale[] = ["zh", "en", "ja"];
@@ -74,7 +76,8 @@ export function App() {
 
   const [url, setUrl] = useState("");
   const [quality, setQuality] = useState<QualityPreset>("original");
-  const [, setAccount] = useState<AccountState>(DEFAULT_ACCOUNT);
+  const [account, setAccount] = useState<AccountState>(DEFAULT_ACCOUNT);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
   const [freeNoticeOpen, setFreeNoticeOpen] = useState(false);
 
   const [converting, setConverting] = useState(false);
@@ -226,11 +229,20 @@ export function App() {
 
             <button
               type="button"
-              className="btn btn-sm btn-outline btn-stable-auth"
-              onClick={() => setFreeNoticeOpen(true)}
+              className={`btn btn-sm btn-outline btn-stable-auth ${account.user ? "btn-user-signed" : ""}`}
+              onClick={() => setAuthModalOpen(true)}
             >
-              <LogIn size={13} />
-              {t.btnSignIn}
+              {account.user ? (
+                <>
+                  <span className="user-wechat-dot" aria-hidden="true" />
+                  <span className="user-btn-name">{account.user.name}</span>
+                </>
+              ) : (
+                <>
+                  <LogIn size={13} />
+                  {t.btnSignIn}
+                </>
+              )}
             </button>
 
             <div className="lang-switch" role="group" aria-label="Language">
@@ -452,6 +464,14 @@ export function App() {
       </div>
 
       <TabbyCatMascot />
+
+      <AuthModal
+        open={authModalOpen}
+        account={account}
+        onClose={() => setAuthModalOpen(false)}
+        onAccountChange={(next) => setAccount(next)}
+        onOpenPro={() => setFreeNoticeOpen(true)}
+      />
 
       {freeNoticeOpen && (
         <div className="modal-backdrop" onClick={() => setFreeNoticeOpen(false)}>

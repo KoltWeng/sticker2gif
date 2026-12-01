@@ -43,14 +43,23 @@ function localEdgeApiPlugin(): Plugin {
             SESSION_SECRET: process.env.SESSION_SECRET,
             PRO_REDEEM_CODES: process.env.PRO_REDEEM_CODES,
             PAY_WEBHOOK_SECRET: process.env.PAY_WEBHOOK_SECRET,
+            WECHAT_MP_TOKEN: process.env.WECHAT_MP_TOKEN,
+            WECHAT_MP_NAME: process.env.WECHAT_MP_NAME,
+            WECHAT_MP_QR_URL: process.env.WECHAT_MP_QR_URL,
             DEV_MODE: "1",
           };
 
           const webRes = await handleApiRequest(webReq, env);
           res.statusCode = webRes.status;
+          const setCookies =
+            typeof webRes.headers.getSetCookie === "function" ? webRes.headers.getSetCookie() : [];
           webRes.headers.forEach((value, key) => {
+            if (key.toLowerCase() === "set-cookie" && setCookies.length > 0) return;
             res.setHeader(key, value);
           });
+          if (setCookies.length > 0) {
+            res.setHeader("Set-Cookie", setCookies);
+          }
 
           const ab = await webRes.arrayBuffer();
           res.end(Buffer.from(ab));

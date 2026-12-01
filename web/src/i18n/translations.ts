@@ -39,6 +39,19 @@ export interface Translations {
   authProfileTitle: string;
   authPlanLabel: string;
   authSyncNote: string;
+  wechatLoginTitle: string;
+  wechatLoginSubtitle: string;
+  wechatStep1: (mpName: string | null) => string;
+  wechatStep2: string;
+  wechatStep3: string;
+  wechatCodeLabel: string;
+  wechatCodePlaceholder: string;
+  wechatSubmitBtn: string;
+  wechatSubmittingBtn: string;
+  wechatInvalidCode: string;
+  wechatNotConfigured: string;
+  wechatVerifiedChip: string;
+  wechatSyncDesc: string;
 
   heroTitle: string;
   inputLabel: string;
@@ -169,6 +182,20 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     authProfileTitle: "当前已登录账号",
     authPlanLabel: "当前权益",
     authSyncNote: "正式上线后，该账号将与 Cloudflare D1 / 支付 Webhook 绑定，实现多端自动同步 Pro 权益。",
+    wechatLoginTitle: "微信登录",
+    wechatLoginSubtitle: "通过微信公众号获取一次性 6 位动态验证码，无需密码、保护隐私",
+    wechatStep1: (mpName) =>
+      mpName ? `微信扫码或搜索关注公众号「${mpName}」` : "微信扫码或搜索关注我们的官方公众号",
+    wechatStep2: "在公众号对话框发送「登录」获取 6 位验证码（5 分钟有效）",
+    wechatStep3: "将收到的 6 位数字验证码填入下方即可完成登录",
+    wechatCodeLabel: "6 位微信动态验证码",
+    wechatCodePlaceholder: "输入 6 位数字验证码",
+    wechatSubmitBtn: "验证并登录",
+    wechatSubmittingBtn: "验证中...",
+    wechatInvalidCode: "请输入有效的 6 位数字验证码",
+    wechatNotConfigured: "微信公众号服务端 Token 正在配置中，请稍后再试。",
+    wechatVerifiedChip: "微信公众号已认证",
+    wechatSyncDesc: "您的登录态与会员权益已安全保存在云端数据库，跨设备使用同一微信登录即可同步。",
 
     heroTitle: "粘贴链接，一键导出高清 GIF 动图",
     inputLabel: "表情包 / X 帖子链接",
@@ -346,6 +373,20 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     authProfileTitle: "Signed-in Account",
     authPlanLabel: "Current Plan",
     authSyncNote: "In production, this account binds to Cloudflare D1 & payment webhooks for cross-device Pro syncing.",
+    wechatLoginTitle: "WeChat Sign In",
+    wechatLoginSubtitle: "Get a one-time 6-digit login code from our WeChat Official Account — no password required",
+    wechatStep1: (mpName) =>
+      mpName ? `Follow WeChat Official Account "${mpName}"` : "Scan or follow our WeChat Official Account",
+    wechatStep2: 'Send "登录" (or "login") in chat to receive a 6-digit code (valid 5 min)',
+    wechatStep3: "Enter the 6-digit code below to sign in instantly",
+    wechatCodeLabel: "6-digit WeChat code",
+    wechatCodePlaceholder: "Enter 6-digit numeric code",
+    wechatSubmitBtn: "Verify & Sign In",
+    wechatSubmittingBtn: "Verifying...",
+    wechatInvalidCode: "Please enter a valid 6-digit numeric code",
+    wechatNotConfigured: "WeChat Official Account verification is being configured. Please try again shortly.",
+    wechatVerifiedChip: "WECHAT VERIFIED",
+    wechatSyncDesc: "Your account and membership status are synced securely in Cloudflare D1 across devices.",
 
     heroTitle: "Paste a link to export crisp GIFs in seconds",
     inputLabel: "Sticker Pack or X Post URL",
@@ -523,6 +564,20 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     authProfileTitle: "ログイン中のアカウント",
     authPlanLabel: "現在のプラン",
     authSyncNote: "本番公開時は Cloudflare D1 と決済 Webhook に連携し、端末間で Pro 権限を自動同期します。",
+    wechatLoginTitle: "WeChat ログイン",
+    wechatLoginSubtitle: "WeChat 公式アカウントから6桁のワンタイム認証コードを取得して安全にログインできます",
+    wechatStep1: (mpName) =>
+      mpName ? `WeChat 公式アカウント「${mpName}」をフォロー` : "WeChat 公式アカウントをスキャンまたはフォロー",
+    wechatStep2: "トーク画面で「登录」または「login」と送信し、6桁コードを取得（5分間有効）",
+    wechatStep3: "届いた6桁の数字を以下に入力してログイン完了",
+    wechatCodeLabel: "6桁の WeChat 認証コード",
+    wechatCodePlaceholder: "6桁の数字を入力",
+    wechatSubmitBtn: "認証してログイン",
+    wechatSubmittingBtn: "認証中...",
+    wechatInvalidCode: "有効な6桁の数字を入力してください",
+    wechatNotConfigured: "WeChat 公式アカウント連携を準備中です。しばらくしてからお試しください。",
+    wechatVerifiedChip: "WECHAT 認証済み",
+    wechatSyncDesc: "アカウントと会員ステータスは Cloudflare D1 に安全に同期され、複数端末で利用できます。",
 
     heroTitle: "URLを貼るだけで高画質GIFを一括書き出し",
     inputLabel: "スタンプ / X 投稿リンク",

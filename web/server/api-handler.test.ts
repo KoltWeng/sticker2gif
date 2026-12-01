@@ -91,4 +91,109 @@ describe("web edge api-handler", () => {
     expect(new Set(picked)).toEqual(new Set(["tok-a", "tok-b", "tok-c"]));
     expect(pickTelegramBotToken({})).toBe("");
   });
+
+  it("handles WeChat MP webhook verification, 6-digit code login, replay protection, and logout", async () => {
+    const token = "WengTestToken2026";
+    const env: ApiEnv = {
+      DEV_MODE: "1",
+      SESSION_SECRET: "wechat-unit-secret",
+      WECHAT_MP_TOKEN: token,
+      WECHAT_MP_NAME: "翁叔表情包",
+    };
+
+    const timestamp = "1796130000";
+    const nonce = "abc12345";
+    const rawSig = [token, timestamp, nonce].sort().join("");
+    const digest = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(rawSig));
+    const sig = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+
+    // 1. Reject invalid signature
+    const badEcho = await handleApiRequest(
+      new Request(
+        `http://localhost/api/auth/wechat/mp-webhook?signature=deadbeef&timestamp=${timestamp}&nonce=${nonce}&echostr=hello`,
+      ),
+      env,
+    );
+    expect(badEcho.status).toBe(401);
+
+    // 2. Accept valid GET echostr
+    const okEcho = await handleApiRequest(
+      new Request(
+        `http://localhost/api/auth/wechat/mp-webhook?signature=${sig}&timestamp=${timestamp}&nonce=${nonce}&echostr=echo_ok_123`,
+      ),
+      env,
+    );
+    expect(okEcho.status).toBe(200);
+    expect(await okEcho.text()).toBe("echo_ok_123");
+
+    // 3. POST "登录" message issues a 6-digit numeric login code in XML reply
+    const xmlBody = `<xml>
+      <ToUserName><![CDATA[gh_test_mp]]></ToUserName>
+      <FromUserName><![CDATA[oUserOpenId_998877]]></FromUserName>
+      <CreateTime>1796130001</CreateTime>
+      <MsgType><![CDATA[text]]></MsgType>
+      <Content><![CDATA[登录]]></Content>
+    </xml>`;
+    const postRes = await handleApiRequest(
+      new Request(
+        `http://localhost/api/auth/wechat/mp-webhook?signature=${sig}&timestamp=${timestamp}&nonce=${nonce}`,
+        { method: "POST", body: xmlBody },
+      ),
+      env,
+    );
+    expect(postRes.status).toBe(200);
+    const replyXml = await postRes.text();
+    const match = replyXml.match(/登录验证码：(\d{6})/);
+    expect(match).not.toBeNull();
+    const code = match![1];
+
+    // 4. Verify 6-digit code signs user in with HttpOnly weng_session cookie
+    const verifyRes = await handleApiRequest(
+      new Request("http://localhost/api/auth/wechat/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code }),
+      }),
+      env,
+    );
+    expect(verifyRes.status).toBe(200);
+    const setCookie = verifyRes.headers.get("Set-Cookie") || "";
+    expect(setCookie).toContain("weng_session=");
+    expect(setCookie).toContain("HttpOnly");
+    const verifyJson = (await verifyRes.json()) as {
+      ok: boolean;
+      account: { user: { provider: string; name: string } | null; authProviders: { wechat: boolean } };
+    };
+    expect(verifyJson.ok).toBe(true);
+    expect(verifyJson.account.user?.provider).toBe("wechat");
+    expect(verifyJson.account.authProviders.wechat).toBe(true);
+
+    // 5. Reusing the same 6-digit code must be rejected
+    const replayRes = await handleApiRequest(
+      new Request("http://localhost/api/auth/wechat/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code }),
+      }),
+      env,
+    );
+    expect(replayRes.status).toBe(400);
+
+    // 6. /api/account with session cookie returns logged-in WeChat user
+    const cookiePair = setCookie.split(";")[0];
+    const accRes = await handleApiRequest(
+      new Request("http://localhost/api/account", { headers: { Cookie: cookiePair } }),
+      env,
+    );
+    const accJson = (await accRes.json()) as { user: { provider: string } | null };
+    expect(accJson.user?.provider).toBe("wechat");
+
+    // 7. /api/logout clears user
+    const outRes = await handleApiRequest(
+      new Request("http://localhost/api/logout", { method: "POST", headers: { Cookie: cookiePair } }),
+      env,
+    );
+    const outJson = (await outRes.json()) as { account: { user: null } };
+    expect(outJson.account.user).toBeNull();
+  });
 });

@@ -20,9 +20,25 @@ export interface ApiEnv {
   SESSION_SECRET?: string;
   PRO_REDEEM_CODES?: string;
   PAY_WEBHOOK_SECRET?: string;
+  WECHAT_MP_TOKEN?: string;
+  WECHAT_MP_NAME?: string;
+  WECHAT_MP_QR_URL?: string;
   DEV_MODE?: string;
   WENG_KV?: KVNamespaceLike;
   DB?: D1DatabaseLike;
+}
+
+export interface AuthUser {
+  email: string;
+  name: string;
+  provider: "wechat";
+  avatarUrl?: string | null;
+}
+
+export interface AuthProviders {
+  wechat: boolean;
+  wechatMpName: string | null;
+  wechatQrUrl: string | null;
 }
 
 let tgTokenCursor = 0;
@@ -194,9 +210,10 @@ async function hmacSign(payload: string, secret: string): Promise<string> {
 }
 
 interface SessionPayload {
-  plan: "pro";
-  code: string;
+  plan: "free" | "pro";
   exp: number;
+  code?: string;
+  user?: AuthUser;
 }
 
 async function createSessionToken(payload: SessionPayload, secret: string): Promise<string> {
@@ -213,13 +230,36 @@ async function verifySessionToken(token: string | undefined, secret: string): Pr
   if (sig !== expected) return null;
   try {
     const decoded = JSON.parse(new TextDecoder().decode(fromBase64Url(body))) as SessionPayload;
-    if (decoded.plan !== "pro" || typeof decoded.exp !== "number" || Date.now() > decoded.exp) {
+    if (
+      (decoded.plan !== "pro" && decoded.plan !== "free") ||
+      typeof decoded.exp !== "number" ||
+      Date.now() > decoded.exp
+    ) {
       return null;
     }
     return decoded;
   } catch {
     return null;
   }
+}
+
+async function hashHex(algorithm: "SHA-1" | "SHA-256", input: string): Promise<string> {
+  const digest = await crypto.subtle.digest(algorithm, new TextEncoder().encode(input));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function randomSixDigitCode(): string {
+  const buf = new Uint32Array(1);
+  crypto.getRandomValues(buf);
+  return String(100000 + (buf[0] % 900000));
+}
+
+function getAuthProviders(env: ApiEnv): AuthProviders {
+  return {
+    wechat: Boolean(env.WECHAT_MP_TOKEN?.trim()),
+    wechatMpName: env.WECHAT_MP_NAME?.trim() || null,
+    wechatQrUrl: env.WECHAT_MP_QR_URL?.trim() || null,
+  };
 }
 
 function getClientKey(request: Request): string {
@@ -341,20 +381,106 @@ function buildCookieHeader(name: string, value: string, maxAgeSeconds: number, i
   return parts.join("; ");
 }
 
+const SESSION_TTL_SECONDS = 30 * 24 * 60 * 60;
+
+async function upsertUserAndResolveSession(
+  user: AuthUser & { providerUid: string },
+  currentSession: SessionPayload | null,
+  env: ApiEnv,
+): Promise<SessionPayload> {
+  const now = Date.now();
+  let plan: "free" | "pro" =
+    currentSession?.plan === "pro" && currentSession.exp > now ? "pro" : "free";
+  let exp = plan === "pro" && currentSession ? currentSession.exp : now + SESSION_TTL_SECONDS * 1000;
+
+  if (env.DB) {
+    try {
+      await env.DB.prepare(
+        "INSERT INTO users (email, name, provider, avatar_url, provider_uid, plan, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(email) DO UPDATE SET name = excluded.name, provider = excluded.provider, avatar_url = COALESCE(excluded.avatar_url, users.avatar_url), provider_uid = COALESCE(excluded.provider_uid, users.provider_uid), updated_at = excluded.updated_at",
+      )
+        .bind(user.email, user.name, user.provider, user.avatarUrl ?? null, user.providerUid, plan, now, now)
+        .run();
+
+      const row = await env.DB.prepare("SELECT plan, pro_expires_at FROM users WHERE email = ?")
+        .bind(user.email)
+        .first<{ plan?: string; pro_expires_at?: number | null }>();
+
+      if (row?.plan === "pro" && (!row.pro_expires_at || Number(row.pro_expires_at) > now)) {
+        plan = "pro";
+        exp = row.pro_expires_at ? Number(row.pro_expires_at) : now + 365 * 24 * 60 * 60 * 1000;
+      } else if (plan === "pro") {
+        await env.DB.prepare("UPDATE users SET plan = 'pro', pro_expires_at = ?, updated_at = ? WHERE email = ?")
+          .bind(exp, now, user.email)
+          .run();
+      }
+    } catch {
+      // Proceed with signed cookie session even if D1 has a transient error
+    }
+  }
+
+  return {
+    plan,
+    exp,
+    code: currentSession?.code,
+    user: {
+      email: user.email,
+      name: user.name,
+      provider: user.provider,
+      avatarUrl: user.avatarUrl ?? null,
+    },
+  };
+}
+
 async function getAccountState(request: Request, env: ApiEnv) {
   const cookies = parseCookies(request.headers.get("Cookie"));
   const session = await verifySessionToken(cookies.weng_session, getSessionSecret(env));
-  const isPro = Boolean(session);
+  let isPro = session?.plan === "pro";
+  let expiresAt: number | null = isPro ? session?.exp ?? null : null;
+  let user: AuthUser | null = session?.user ?? null;
+
+  if (user?.email && env.DB) {
+    try {
+      const row = await env.DB.prepare(
+        "SELECT plan, pro_expires_at, name, avatar_url, provider FROM users WHERE email = ?",
+      )
+        .bind(user.email)
+        .first<{
+          plan?: string;
+          pro_expires_at?: number | null;
+          name?: string | null;
+          avatar_url?: string | null;
+          provider?: string | null;
+        }>();
+      if (row) {
+        const now = Date.now();
+        if (row.plan === "pro" && (!row.pro_expires_at || Number(row.pro_expires_at) > now)) {
+          isPro = true;
+          expiresAt = row.pro_expires_at ? Number(row.pro_expires_at) : expiresAt;
+        }
+        user = {
+          email: user.email,
+          name: row.name || user.name,
+          provider: "wechat",
+          avatarUrl: row.avatar_url ?? user.avatarUrl ?? null,
+        };
+      }
+    } catch {
+      // Fallback to cookie session
+    }
+  }
+
   const usedToday = await getUsedToday(request, env);
   return {
     isPro,
     plan: isPro ? "pro" : "free",
-    expiresAt: session?.exp ?? null,
+    expiresAt,
     dailyLimit: DAILY_FREE_LIMIT,
     usedToday,
     remainingToday: isPro ? null : Math.max(0, DAILY_FREE_LIMIT - usedToday),
     hasServerTelegramToken: Boolean(pickTelegramBotToken(env)),
     demoRedeemCode: env.DEV_MODE === "1" || !env.PRO_REDEEM_CODES ? DEV_DEMO_CODE : null,
+    user,
+    authProviders: getAuthProviders(env),
   };
 }
 
@@ -799,6 +925,180 @@ async function handlePayWebhook(request: Request, env: ApiEnv): Promise<Response
   return jsonResponse({ ok: true, code });
 }
 
+const WECHAT_CODE_TTL_MS = 5 * 60 * 1000;
+
+async function verifyWechatMpSignature(url: URL, token: string): Promise<boolean> {
+  const signature = (url.searchParams.get("signature") || "").trim().toLowerCase();
+  const timestamp = url.searchParams.get("timestamp") || "";
+  const nonce = url.searchParams.get("nonce") || "";
+  if (!signature || !timestamp || !nonce) return false;
+  const raw = [token, timestamp, nonce].sort().join("");
+  const expected = await hashHex("SHA-1", raw);
+  return expected === signature;
+}
+
+function extractXmlField(xml: string, tag: string): string {
+  const cdataRe = new RegExp(`<${tag}>\\s*<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>\\s*</${tag}>`, "i");
+  const cdataMatch = xml.match(cdataRe);
+  if (cdataMatch) return cdataMatch[1];
+  const plainRe = new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, "i");
+  const plainMatch = xml.match(plainRe);
+  return plainMatch ? plainMatch[1].trim() : "";
+}
+
+async function handleWechatMpWebhook(request: Request, env: ApiEnv, url: URL): Promise<Response> {
+  const token = env.WECHAT_MP_TOKEN?.trim();
+  if (!token) {
+    return jsonResponse({ error: "WECHAT_MP_TOKEN 未配置" }, 503);
+  }
+
+  const validSig = await verifyWechatMpSignature(url, token);
+  if (!validSig) {
+    return new Response("invalid signature", {
+      status: 401,
+      headers: { "Content-Type": "text/plain; charset=utf-8" },
+    });
+  }
+
+  if (request.method === "GET") {
+    const echostr = url.searchParams.get("echostr") || "";
+    return new Response(echostr, {
+      status: 200,
+      headers: { "Content-Type": "text/plain; charset=utf-8" },
+    });
+  }
+
+  const xml = await request.text();
+  const toUser = extractXmlField(xml, "ToUserName");
+  const fromUser = extractXmlField(xml, "FromUserName");
+  const msgType = extractXmlField(xml, "MsgType").toLowerCase();
+  const content = extractXmlField(xml, "Content").trim();
+  const event = extractXmlField(xml, "Event").toLowerCase();
+
+  const shouldIssueCode =
+    Boolean(fromUser && toUser) &&
+    ((msgType === "event" && event === "subscribe") ||
+      (msgType === "text" && /^(登录|登陆|验证码|login|code|666)$/i.test(content)));
+
+  if (!shouldIssueCode) {
+    return new Response("success", {
+      status: 200,
+      headers: { "Content-Type": "text/plain; charset=utf-8" },
+    });
+  }
+
+  const now = Date.now();
+  const expiresAt = now + WECHAT_CODE_TTL_MS;
+  const code = randomSixDigitCode();
+
+  if (env.DB) {
+    await env.DB.prepare("DELETE FROM wechat_login_codes WHERE expires_at < ?").bind(now).run();
+    await env.DB.prepare(
+      "INSERT INTO wechat_login_codes (code, openid, expires_at, used, created_at) VALUES (?, ?, ?, 0, ?) ON CONFLICT(code) DO UPDATE SET openid = excluded.openid, expires_at = excluded.expires_at, used = 0, created_at = excluded.created_at",
+    )
+      .bind(code, fromUser, expiresAt, now)
+      .run();
+  } else {
+    await kvPut(env, `wxcode:${code}`, JSON.stringify({ openid: fromUser, expiresAt, used: false }), 300);
+  }
+
+  const replyText = `【翁叔表情包】登录验证码：${code}（5分钟内有效，请回到网页输入完成登录）`;
+  const replyXml = `<xml>
+  <ToUserName><![CDATA[${fromUser}]]></ToUserName>
+  <FromUserName><![CDATA[${toUser}]]></FromUserName>
+  <CreateTime>${Math.floor(now / 1000)}</CreateTime>
+  <MsgType><![CDATA[text]]></MsgType>
+  <Content><![CDATA[${replyText}]]></Content>
+</xml>`;
+
+  return new Response(replyXml, {
+    status: 200,
+    headers: { "Content-Type": "application/xml; charset=utf-8" },
+  });
+}
+
+async function handleWechatVerify(request: Request, env: ApiEnv, isHttps: boolean): Promise<Response> {
+  const body = (await request.json()) as { code?: string };
+  const code = (body.code || "").trim();
+  if (!/^\d{6}$/.test(code)) {
+    return jsonResponse({ error: "请输入 6 位数字验证码" }, 400);
+  }
+
+  const now = Date.now();
+  let openid = "";
+
+  if (env.DB) {
+    const row = await env.DB.prepare(
+      "SELECT openid, expires_at, used FROM wechat_login_codes WHERE code = ?",
+    )
+      .bind(code)
+      .first<{ openid?: string; expires_at?: number; used?: number }>();
+
+    if (!row || !row.openid || Number(row.used) !== 0 || Number(row.expires_at) <= now) {
+      return jsonResponse({ error: "验证码无效或已过期，请在公众号发送「登录」重新获取" }, 400);
+    }
+
+    await env.DB.prepare("UPDATE wechat_login_codes SET used = 1 WHERE code = ? AND used = 0")
+      .bind(code)
+      .run();
+    openid = row.openid;
+  } else {
+    const raw = await kvGet(env, `wxcode:${code}`);
+    if (!raw) {
+      return jsonResponse({ error: "验证码无效或已过期，请在公众号发送「登录」重新获取" }, 400);
+    }
+    let parsed: { openid?: string; expiresAt?: number; used?: boolean } | null = null;
+    try {
+      parsed = JSON.parse(raw) as { openid?: string; expiresAt?: number; used?: boolean };
+    } catch {
+      parsed = null;
+    }
+    if (!parsed?.openid || parsed.used || !parsed.expiresAt || parsed.expiresAt <= now) {
+      return jsonResponse({ error: "验证码无效或已过期，请在公众号发送「登录」重新获取" }, 400);
+    }
+    await kvPut(env, `wxcode:${code}`, JSON.stringify({ ...parsed, used: true }), 60);
+    openid = parsed.openid;
+  }
+
+  const hash12 = (await hashHex("SHA-256", openid)).slice(0, 12);
+  const user: AuthUser & { providerUid: string } = {
+    email: `wx_${hash12}@wechat.local`,
+    name: `微信用户 ${hash12.slice(0, 4).toUpperCase()}`,
+    provider: "wechat",
+    avatarUrl: null,
+    providerUid: openid,
+  };
+
+  const cookies = parseCookies(request.headers.get("Cookie"));
+  const currentSession = await verifySessionToken(cookies.weng_session, getSessionSecret(env));
+  const nextSession = await upsertUserAndResolveSession(user, currentSession, env);
+  const maxAgeSeconds = Math.max(60, Math.floor((nextSession.exp - now) / 1000));
+  const token = await createSessionToken(nextSession, getSessionSecret(env));
+  const cookie = buildCookieHeader("weng_session", token, maxAgeSeconds, isHttps);
+  const usedToday = await getUsedToday(request, env);
+  const isPro = nextSession.plan === "pro";
+
+  return jsonResponse(
+    {
+      ok: true,
+      account: {
+        isPro,
+        plan: isPro ? "pro" : "free",
+        expiresAt: isPro ? nextSession.exp : null,
+        dailyLimit: DAILY_FREE_LIMIT,
+        usedToday,
+        remainingToday: isPro ? null : Math.max(0, DAILY_FREE_LIMIT - usedToday),
+        hasServerTelegramToken: Boolean(pickTelegramBotToken(env)),
+        demoRedeemCode: env.DEV_MODE === "1" || !env.PRO_REDEEM_CODES ? DEV_DEMO_CODE : null,
+        user: nextSession.user ?? null,
+        authProviders: getAuthProviders(env),
+      },
+    },
+    200,
+    { "Set-Cookie": cookie },
+  );
+}
+
 export async function handleApiRequest(request: Request, env: ApiEnv): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname;
@@ -810,17 +1110,30 @@ export async function handleApiRequest(request: Request, env: ApiEnv): Promise<R
       return jsonResponse(account);
     }
 
+    if (path === "/api/auth/wechat/mp-webhook" && (request.method === "GET" || request.method === "POST")) {
+      return await handleWechatMpWebhook(request, env, url);
+    }
+
+    if (path === "/api/auth/wechat/verify" && request.method === "POST") {
+      return await handleWechatVerify(request, env, isHttps);
+    }
+
     if (path === "/api/redeem" && request.method === "POST") {
       const body = (await request.json()) as { code?: string; email?: string };
       const code = (body.code || "").trim().toUpperCase();
-      const email = body.email?.trim() || undefined;
+      const cookies = parseCookies(request.headers.get("Cookie"));
+      const existingSession = await verifySessionToken(cookies.weng_session, getSessionSecret(env));
+      const email = body.email?.trim() || existingSession?.user?.email || undefined;
       const check = await redeemCodeInStore(code, email, env);
       if (!check.valid) {
         return jsonResponse({ error: "兑换码无效或已过期，请检查后重试" }, 400);
       }
       const maxAgeSeconds = check.durationDays * 24 * 60 * 60;
       const exp = Date.now() + maxAgeSeconds * 1000;
-      const token = await createSessionToken({ plan: "pro", code, exp }, getSessionSecret(env));
+      const token = await createSessionToken(
+        { plan: "pro", code, exp, user: existingSession?.user },
+        getSessionSecret(env),
+      );
       const cookie = buildCookieHeader("weng_session", token, maxAgeSeconds, isHttps);
       const usedToday = await getUsedToday(request, env);
       return jsonResponse(
@@ -835,6 +1148,8 @@ export async function handleApiRequest(request: Request, env: ApiEnv): Promise<R
             remainingToday: null,
             hasServerTelegramToken: Boolean(pickTelegramBotToken(env)),
             demoRedeemCode: env.DEV_MODE === "1" || !env.PRO_REDEEM_CODES ? DEV_DEMO_CODE : null,
+            user: existingSession?.user ?? null,
+            authProviders: getAuthProviders(env),
           },
         },
         200,
@@ -857,6 +1172,8 @@ export async function handleApiRequest(request: Request, env: ApiEnv): Promise<R
             remainingToday: Math.max(0, DAILY_FREE_LIMIT - usedToday),
             hasServerTelegramToken: Boolean(pickTelegramBotToken(env)),
             demoRedeemCode: env.DEV_MODE === "1" || !env.PRO_REDEEM_CODES ? DEV_DEMO_CODE : null,
+            user: null,
+            authProviders: getAuthProviders(env),
           },
         },
         200,
